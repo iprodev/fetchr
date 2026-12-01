@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import tls from "node:tls";
 
 import createFilename, { sanitizeString } from "../src/processing/create-filename.js";
-import { splitFilenameExtension } from "../src/misc/utils.js";
+import { describeError, splitFilenameExtension } from "../src/misc/utils.js";
 import { randomizeCiphers } from "../src/misc/randomize-ciphers.js";
 import MemoryStore from "../src/store/memory-store.js";
 
@@ -35,6 +35,28 @@ test("filename styles", () => {
     assert.equal(createFilename(unknown, "basic"), "a talk.mp4");
     assert.equal(createFilename(unknown, "pretty"), "a talk (tedtalk).mp4");
     assert.equal(createFilename(unknown, "classic"), "tedtalk_66.mp4");
+});
+
+test("errors are described with their causes", () => {
+    const overflow = Object.assign(new Error("Headers Overflow Error"), {
+        name: "HeadersOverflowError",
+        code: "UND_ERR_HEADERS_OVERFLOW",
+    });
+    const error = new TypeError("fetch failed", { cause: overflow });
+
+    assert.equal(
+        describeError(error),
+        "TypeError: fetch failed <- HeadersOverflowError: Headers Overflow Error (UND_ERR_HEADERS_OVERFLOW)"
+    );
+    assert.equal(describeError(new Error("plain")), "Error: plain");
+    // services also throw strings
+    assert.equal(describeError("no_session_tokens"), "no_session_tokens");
+    assert.equal(describeError(undefined), "undefined");
+
+    // a cause that loops doesn't go on forever
+    const looping = new Error("a");
+    looping.cause = looping;
+    assert.equal(describeError(looping).split(" <- ").length, 5);
 });
 
 test("splitFilenameExtension", () => {

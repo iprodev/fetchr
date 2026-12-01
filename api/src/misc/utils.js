@@ -77,3 +77,15 @@ export function isURL(input) {
         return false;
     }
 }
+
+// "TypeError: fetch failed <- HeadersOverflowError: Headers Overflow Error (UND_ERR_HEADERS_OVERFLOW)":
+// an error with its causes, for logs ("fetch failed" alone says nothing)
+export function describeError(error, depth = 0) {
+    if (!error || typeof error !== "object") return String(error);
+
+    let text = `${error.name || "Error"}: ${error.message ?? ""}`;
+    if (error.code) text += ` (${error.code})`;
+    if (error.cause && depth < 4) text += ` <- ${describeError(error.cause, depth + 1)}`;
+
+    return text;
+}

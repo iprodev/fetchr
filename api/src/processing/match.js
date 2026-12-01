@@ -7,6 +7,7 @@ import { testers } from "./service-patterns.js";
 import matchAction from "./match-action.js";
 
 import { friendlyServiceName } from "./service-alias.js";
+import { describeError } from "../misc/utils.js";
 
 import bilibili from "./services/bilibili.js";
 import reddit from "./services/reddit.js";
@@ -37,6 +38,13 @@ import generic from "./services/generic.js";
 import ytdlp from "./services/ytdlp.js";
 
 let freebind;
+
+// a service (or what comes after it) threw: the error is only
+// error.api.fetch.critical for the user, so the real one goes to the log
+const logServiceError = (host, e) => {
+    console.error(`${host}: ${describeError(e)}`);
+    if (e?.stack) console.error(e.stack.split("\n").slice(1, 6).join("\n"));
+}
 
 // errors yt-dlp wouldn't do better with
 const noFallback = new Set(["content.too_long", "content.video.live", "content.paid"]);
@@ -324,7 +332,8 @@ export default async function({ host, patternMatch, params, authType }) {
                             code: "error.api.service.unsupported"
                         });
                 }
-            } catch {
+            } catch (e) {
+                logServiceError(host, e);
                 r = { error: "fetch.critical" };
             }
         }
@@ -408,7 +417,8 @@ export default async function({ host, patternMatch, params, authType }) {
             localEncoding: params.localEncoding,
             localHLS: params.localHLS,
         })
-    } catch {
+    } catch (e) {
+        logServiceError(host, e);
         return createResponse("error", {
             code: "error.api.fetch.critical",
             context: {
