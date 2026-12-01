@@ -55,6 +55,10 @@ CMD [ "python", "-m", "app.server" ]
 FROM base AS api
 WORKDIR /app
 
+# youtube sends ~13 kb "connection-allowlist-report-only" headers, more than
+# node's default 16 kb in total. undici (fetch) uses http.maxHeaderSize
+ENV NODE_OPTIONS=--max-http-header-size=65536
+
 COPY --from=build --chown=node:node /prod/api /app
 COPY --from=build --chown=node:node /app/.git /app/.git
 

@@ -16,6 +16,8 @@ services:
         environment:
             API_URL: https://${API_DOMAIN}/
             CORS_URL: https://${WEB_DOMAIN}
+            # youtube's response headers are bigger than node's default 16 kb
+            NODE_OPTIONS: "--max-http-header-size=65536"
             DISABLED_SERVICES: ${DISABLED_SERVICES:-newgrounds}
             # po token & visitor data for youtube, from the youtube-pot service
             YOUTUBE_SESSION_SERVER: http://youtube-pot:4416/
