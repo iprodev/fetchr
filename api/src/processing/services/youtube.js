@@ -8,6 +8,7 @@ import { env, genericUserAgent } from "../../config.js";
 import { getCookie } from "../cookie/manager.js";
 import { getYouTubeSession } from "../helpers/youtube-session.js";
 import { getTvUrls } from "../helpers/youtube-tv.js";
+import { describeError } from "../../misc/utils.js";
 
 // https://github.com/LuanRT/YouTube.js/pull/1052
 Platform.shim.eval = async (data) => {
@@ -267,7 +268,14 @@ const finalErrors = new Set([
 
 export default async function youtube(o) {
     const attempt = {};
-    const result = await getVideo({ ...o, attempt });
+    let result;
+    try {
+        result = await getVideo({ ...o, attempt });
+    } catch (e) {
+        if (!attempt.usedSession) throw e;
+        console.error(`youtube: the session client failed for ${o.id}: ${describeError(e)}`);
+        result = { error: "fetch.fail" };
+    }
 
     // the session (po token) client is used for qualities above 1080p. when
     // it fails (youtube stopped serving WEB_EMBEDDED, for one), the video is
@@ -414,6 +422,13 @@ async function getVideo(o) {
         return { error: "content.video.unavailable" };
     }
 
+    // the session client (WEB_EMBEDDED) may get a PlayerInterstitial and no
+    // formats: the session client failed, and the video is fetched again
+    // without it (see youtube() above)
+    if (useSession && !useHLS && !info.streaming_data?.adaptive_formats?.length) {
+        return { error: "youtube.no_matching_format" };
+    }
+
     if (basicInfo.is_live) {
         return { error: "content.video.live" };
     }
@@ -541,17 +556,21 @@ async function getVideo(o) {
             })
         });
 
+        // a video needs its picture and its sound in the same codec family:
+        // youtube may have vp9 or av1 video without the opus audio for it
+        // (the ios client has none), which can't be joined into one file
         const noBestMedia = () => {
             const vid = sorted_formats[codec]?.bestVideo;
             const aud = sorted_formats[codec]?.bestAudio;
-            return (!vid && !o.isAudioOnly) || (!aud && o.isAudioOnly)
+            return o.isAudioOnly ? !aud : (!vid || !aud);
         };
 
         if (noBestMedia()) {
             if (codec === "av1") codec = "vp9";
             else if (codec === "vp9") codec = "av1";
 
-            // if there's no higher quality fallback, then use h264
+            // if there's no higher quality fallback, then use h264,
+            // in the best quality it has for what was asked
             if (noBestMedia()) codec = "h264";
         }
 
