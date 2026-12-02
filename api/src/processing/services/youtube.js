@@ -8,6 +8,7 @@ import { env, genericUserAgent } from "../../config.js";
 import { getCookie } from "../cookie/manager.js";
 import { getYouTubeSession } from "../helpers/youtube-session.js";
 import { getTvUrls } from "../helpers/youtube-tv.js";
+import { describeError } from "../../misc/utils.js";
 
 // https://github.com/LuanRT/YouTube.js/pull/1052
 Platform.shim.eval = async (data) => {
@@ -26,6 +27,9 @@ Platform.shim.eval = async (data) => {
 const PLAYER_REFRESH_PERIOD = 1000 * 60 * 15; // ms
 
 let innertube, lastRefreshedAt;
+
+// an instance with youtube's player, only for the tv client fallback
+let playerInnertube, playerRefreshedAt;
 
 const codecList = {
     h264: {
@@ -62,7 +66,15 @@ const clientsWithNoCipher = ['IOS', 'ANDROID', 'YTSTUDIO_ANDROID', 'YTMUSIC_ANDR
 
 const videoQualities = [144, 240, 360, 480, 720, 1080, 1440, 2160, 4320];
 
-const cloneInnertube = async (customFetch, useSession) => {
+const pickPlayerId = () => {
+    if (env.ytPlayerIds) {
+        return env.ytPlayerIds[
+            Math.floor(Math.random() * env.ytPlayerIds.length)
+        ];
+    }
+}
+
+export const cloneInnertube = async (customFetch, useSession) => {
     const shouldRefreshPlayer = lastRefreshedAt + PLAYER_REFRESH_PERIOD < new Date();
 
     const rawCookie = getCookie('youtube');
@@ -75,21 +87,18 @@ const cloneInnertube = async (customFetch, useSession) => {
         throw "no_session_tokens";
     }
 
-    if (!innertube || shouldRefreshPlayer) {
-        let player_id;
-        if (env.ytPlayerIds) {
-            player_id = env.ytPlayerIds[
-                Math.floor(Math.random() * env.ytPlayerIds.length)
-            ];
-        }
+    // an instance made before the session tokens loaded (e.g. right after a
+    // restart) has no player. it's made again once they're there
+    const missingPlayer = retrieve_player && !innertube?.session?.player;
 
+    if (!innertube || shouldRefreshPlayer || missingPlayer) {
         innertube = await Innertube.create({
             fetch: customFetch,
             retrieve_player,
             cookie,
             po_token: useSession ? sessionTokens?.potoken : undefined,
             visitor_data: useSession ? sessionTokens?.visitor_data : undefined,
-            player_id,
+            player_id: pickPlayerId(),
         });
         lastRefreshedAt = +new Date();
     }
@@ -109,6 +118,70 @@ const cloneInnertube = async (customFetch, useSession) => {
 
     const yt = new Innertube(session);
     return yt;
+}
+
+// the tv client fallback needs youtube's player (its id and signature
+// timestamp). without session tokens or cookies the shared instance has none,
+// so an instance with a player is kept just for the fallback.
+// nothing if the player can't be had
+const getPlayerInnertube = async (customFetch) => {
+    if (innertube?.session?.player) return innertube;
+
+    const expired = playerRefreshedAt + PLAYER_REFRESH_PERIOD < new Date();
+    if (!playerInnertube || expired) {
+        playerRefreshedAt = +new Date();
+        playerInnertube = Innertube.create({
+            fetch: customFetch,
+            retrieve_player: true,
+            player_id: pickPlayerId(),
+        });
+    }
+
+    try {
+        const instance = await playerInnertube;
+        if (instance?.session?.player) return instance;
+        console.error("youtube: no player for the tv client fallback");
+    } catch (e) {
+        console.error("youtube: couldn't get the player for the tv client fallback:", e?.message ?? e);
+    }
+
+    // tried again next time
+    playerInnertube = undefined;
+}
+
+// links of the ios client that youtube refuses (403) are replaced with
+// the tv client's links of the same formats, when it has them
+export const tvFallback = async ({ id, urls, formats, dispatcher, customFetch }) => {
+    const probe = await fetch(urls[0], {
+        method: "HEAD",
+        headers: { "user-agent": genericUserAgent },
+        dispatcher,
+    }).catch(() => {});
+
+    if (probe?.status !== 403) return urls;
+
+    const player = await getPlayerInnertube(customFetch);
+    if (!player) return urls;
+
+    try {
+        const tvUrls = await getTvUrls({
+            id,
+            formats: formats.map(f => ({ itag: f.itag, audioTrackId: f.audio_track?.id })),
+            innertube: player,
+            dispatcher,
+        });
+        if (tvUrls) return tvUrls;
+        console.error(`youtube: tv client fallback had no links for ${id}`);
+    } catch (e) {
+        console.error(`youtube: tv client fallback failed for ${id}:`, e?.message ?? e);
+    }
+
+    return urls;
+}
+
+// for tests: forgets the instances
+export const resetInnertube = () => {
+    innertube = lastRefreshedAt = playerInnertube = playerRefreshedAt = undefined;
 }
 
 const getHlsVariants = async (hlsManifest, dispatcher) => {
@@ -195,7 +268,14 @@ const finalErrors = new Set([
 
 export default async function youtube(o) {
     const attempt = {};
-    const result = await getVideo({ ...o, attempt });
+    let result;
+    try {
+        result = await getVideo({ ...o, attempt });
+    } catch (e) {
+        if (!attempt.usedSession) throw e;
+        console.error(`youtube: the session client failed for ${o.id}: ${describeError(e)}`);
+        result = { error: "fetch.fail" };
+    }
 
     // the session (po token) client is used for qualities above 1080p. when
     // it fails (youtube stopped serving WEB_EMBEDDED, for one), the video is
@@ -249,29 +329,28 @@ async function getVideo(o) {
 
     if (o.attempt) o.attempt.usedSession = !!useSession;
 
+    const customFetch = (input, init) => {
+        const url = typeof input === 'string'
+                  ? new URL(input)
+                  : input instanceof URL
+                    ? input
+                    : new URL(input.url);
+
+        const request = new Request(
+            url,
+            input instanceof Platform.shim.Request
+            ? input : undefined
+        );
+
+        return fetch(request, {
+            ...init,
+            dispatcher: o.dispatcher
+        });
+    }
+
     let yt;
     try {
-        yt = await cloneInnertube(
-            (input, init) => {
-                const url = typeof input === 'string'
-                          ? new URL(input)
-                          : input instanceof URL
-                            ? input
-                            : new URL(input.url);
-
-                const request = new Request(
-                    url,
-                    input instanceof Platform.shim.Request
-                    ? input : undefined
-                );
-
-                return fetch(request, {
-                    ...init,
-                    dispatcher: o.dispatcher
-                });
-            },
-            useSession
-        );
+        yt = await cloneInnertube(customFetch, useSession);
     } catch (e) {
         if (e === "no_session_tokens") {
             return { error: "youtube.no_session_tokens" };
@@ -341,6 +420,13 @@ async function getVideo(o) {
 
     if (playability.status !== "OK") {
         return { error: "content.video.unavailable" };
+    }
+
+    // the session client (WEB_EMBEDDED) may get a PlayerInterstitial and no
+    // formats: the session client failed, and the video is fetched again
+    // without it (see youtube() above)
+    if (useSession && !useHLS && !info.streaming_data?.adaptive_formats?.length) {
+        return { error: "youtube.no_matching_format" };
     }
 
     if (basicInfo.is_live) {
@@ -470,17 +556,21 @@ async function getVideo(o) {
             })
         });
 
+        // a video needs its picture and its sound in the same codec family:
+        // youtube may have vp9 or av1 video without the opus audio for it
+        // (the ios client has none), which can't be joined into one file
         const noBestMedia = () => {
             const vid = sorted_formats[codec]?.bestVideo;
             const aud = sorted_formats[codec]?.bestAudio;
-            return (!vid && !o.isAudioOnly) || (!aud && o.isAudioOnly)
+            return o.isAudioOnly ? !aud : (!vid || !aud);
         };
 
         if (noBestMedia()) {
             if (codec === "av1") codec = "vp9";
             else if (codec === "vp9") codec = "av1";
 
-            // if there's no higher quality fallback, then use h264
+            // if there's no higher quality fallback, then use h264,
+            // in the best quality it has for what was asked
             if (noBestMedia()) codec = "h264";
         }
 
@@ -583,30 +673,10 @@ async function getVideo(o) {
     // client (403 on HEAD, and after about the first minute of the file).
     // then the same formats are fetched with the tv client instead
     // (helpers/youtube-tv.js).
-    const tvFallback = async (urls, formats) => {
+    // only links of clients without ciphers (ios) are replaced
+    const tryTvClient = async (urls, formats) => {
         if (useHLS || !clientsWithNoCipher.includes(innertubeClient)) return urls;
-
-        const probe = await fetch(urls[0], {
-            method: "HEAD",
-            headers: { "user-agent": genericUserAgent },
-            dispatcher: o.dispatcher,
-        }).catch(() => {});
-
-        if (probe?.status !== 403) return urls;
-
-        try {
-            const tvUrls = await getTvUrls({
-                id: o.id,
-                formats: formats.map(f => ({ itag: f.itag, audioTrackId: f.audio_track?.id })),
-                innertube,
-                dispatcher: o.dispatcher,
-            });
-            if (tvUrls) return tvUrls;
-        } catch (e) {
-            console.error(`youtube: tv client fallback failed for ${o.id}:`, e?.message ?? e);
-        }
-
-        return urls;
+        return tvFallback({ id: o.id, urls, formats, dispatcher: o.dispatcher, customFetch });
     }
 
     if (audio && o.isAudioOnly) {
@@ -623,7 +693,7 @@ async function getVideo(o) {
         }
 
         if (!useHLS) {
-            [ urls ] = await tvFallback([ urls ], [ audio ]);
+            [ urls ] = await tryTvClient([ urls ], [ audio ]);
         }
 
         let cover = `https://i.ytimg.com/vi/${o.id}/maxresdefault.jpg`;
@@ -679,7 +749,7 @@ async function getVideo(o) {
                 audio = audio.url;
             }
 
-            [ video, audio ] = await tvFallback([ video, audio ], formats);
+            [ video, audio ] = await tryTvClient([ video, audio ], formats);
         }
 
         filenameAttributes.qualityLabel = `${resolution}p`;
