@@ -424,7 +424,14 @@ sudo rm -rf /opt/fetchr /var/www/fetchr
 
 ## انتشار نسخه‌ی جدید (برای توسعه‌دهنده)
 
-با ساختن یک release در گیت‌هاب با تگی مثل `v1.0.0`:
+دو راه هست:
+- در گیت‌هاب در Actions ← Build release ← Run workflow، نسخه را بنویسید (مثلاً `v1.3.4`). آخرین commit شاخه‌ی انتخاب‌شده تگ می‌خورد و release با متن فایل `.github/release-notes/v1.3.4.md` منتشر می‌شود (اگر این فایل نباشد، گیت‌هاب از commitها متن می‌سازد). همین کار با API هم می‌شود:
+  ```bash
+  gh api -X POST repos/iprodev/fetchr/actions/workflows/docker.yml/dispatches -f ref=main -f 'inputs[version]=v1.3.4'
+  ```
+- یا مثل قبل، یک release در گیت‌هاب با تگی مثل `v1.0.0` بسازید.
+
+در هر دو حالت:
 - image‌های `ghcr.io/iprodev/fetchr`، `ghcr.io/iprodev/fetchr-bot` و `ghcr.io/iprodev/fetchr-ytdlp` ساخته می‌شوند (برای amd64 و arm64).
 - فایل‌های سایت (`fetchr-web.tar.gz`) ساخته و به release اضافه می‌شوند.
 

@@ -1,9 +1,16 @@
 name: Build release
 
 # runs when a version tag (e.g. v1.0.0) is pushed or a release is created
-# from one, and can also be started by hand
+# from one. started by hand with a version (actions -> build release -> run
+# workflow, or the api), it tags the branch's latest commit and publishes the
+# release with the notes in .github/release-notes/<version>.md, then builds
+# it. started by hand without a version, it only builds the images.
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: "version to release, e.g. v1.3.4 (empty: only build the images)"
+        default: ""
   push:
     tags:
       - 'v*'
@@ -12,8 +19,60 @@ env:
   REGISTRY: ghcr.io
 
 jobs:
+  version:
+    name: version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag and publish the release
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" == v* ]]; then
+              tag="$GITHUB_REF_NAME"
+          elif [[ -n "$VERSION" ]]; then
+              tag="v${VERSION#v}"
+              if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+                  echo "::error::the version has to look like v1.2.3: $VERSION"
+                  exit 1
+              fi
+              if git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null; then
+                  echo "::error::$tag already exists"
+                  exit 1
+              fi
+              # a tag pushed with the workflow's token doesn't start other
+              # workflows, so this run builds the release itself
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git tag -a "$tag" -m "$tag"
+              git push origin "$tag"
+          else
+              tag=""
+          fi
+
+          # the release is there before it's built: install.sh sees it and
+          # waits until its website and images are ready
+          if [[ -n "$tag" ]] && ! gh release view "$tag" > /dev/null 2>&1; then
+              notes=".github/release-notes/$tag.md"
+              if [[ -f "$notes" ]]; then
+                  gh release create "$tag" --verify-tag --title "$tag" --notes-file "$notes"
+              else
+                  gh release create "$tag" --verify-tag --title "$tag" --generate-notes
+              fi
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
   build-and-push-image:
     name: docker image (${{ matrix.target }})
+    needs: version
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -33,12 +92,16 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.version.outputs.tag || github.sha }}
       - name: Use the version of the release tag
         # api/web/bot show their version (server info, settings page),
         # it's taken from the tag so it always matches the release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: needs.version.outputs.tag != ''
+        env:
+          TAG: ${{ needs.version.outputs.tag }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
+          version="${TAG#v}"
           for file in api/package.json web/package.json bot/package.json; do
             jq --arg version "$version" '.version = $version' "$file" > "$file.tmp"
             mv "$file.tmp" "$file"
@@ -58,17 +121,21 @@ jobs:
 
       - name: Get release metadata
         id: release-meta
+        env:
+          TAG: ${{ needs.version.outputs.tag }}
         run: |
             # the version comes from the release tag (v1.2.3 -> 1.2.3),
-            # or from api/package.json when the workflow is started by hand
-            if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" == v* ]]; then
-                version="${GITHUB_REF_NAME#v}"
+            # or from api/package.json when only the images are built
+            if [[ "$TAG" == v* ]]; then
+                version="${TAG#v}"
             else
                 version=$(cat api/package.json | jq -r .version)
             fi
-            echo "commit_short=$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
-            echo "version=$version" >> $GITHUB_OUTPUT
-            echo "major_version=$(echo "$version" | cut -d. -f1)" >> $GITHUB_OUTPUT
+            {
+                echo "commit_short=$(git rev-parse --short HEAD)"
+                echo "version=$version"
+                echo "major_version=$(echo "$version" | cut -d. -f1)"
+            } >> "$GITHUB_OUTPUT"
       - name: Extract metadata (tags, labels) for Docker
         id: meta
         uses: docker/metadata-action@v5
@@ -94,18 +161,23 @@ jobs:
 
   web:
     name: web build
+    needs: version
     runs-on: ubuntu-latest
     permissions:
       contents: write
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.version.outputs.tag || github.sha }}
       - name: Use the version of the release tag
         # api/web/bot show their version (server info, settings page),
         # it's taken from the tag so it always matches the release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: needs.version.outputs.tag != ''
+        env:
+          TAG: ${{ needs.version.outputs.tag }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
+          version="${TAG#v}"
           for file in api/package.json web/package.json bot/package.json; do
             jq --arg version "$version" '.version = $version' "$file" > "$file.tmp"
             mv "$file.tmp" "$file"
@@ -132,10 +204,8 @@ jobs:
           path: fetchr-web.tar.gz
 
       - name: Attach to the release
-        if: startsWith(github.ref, 'refs/tags/')
+        if: needs.version.outputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 \
-            || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes
-          gh release upload "$GITHUB_REF_NAME" fetchr-web.tar.gz --clobber
+          TAG: ${{ needs.version.outputs.tag }}
+        run: gh release upload "$TAG" fetchr-web.tar.gz --clobber
