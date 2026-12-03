@@ -48,9 +48,10 @@ const streamTunnel = (req, res) => {
         ...streamInfo.baseHeaders,
     ]);
 
+    // through the proxy the tunnel's request used (see manage.js)
     return withService(streamInfo.service, () =>
         stream(res, { type: 'internal', data: streamInfo })
-    );
+    , streamInfo.proxy);
 }
 
 export const setupTunnelHandler = () => {

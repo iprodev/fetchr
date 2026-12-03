@@ -96,8 +96,14 @@ export const loadEnvs = (env = process.env) => {
 
         externalProxy: env.API_EXTERNAL_PROXY,
 
-        // per-service proxies: "youtube=socks5://host:1080,instagram=direct"
+        // per-service proxies: "youtube=socks5://host:1080,instagram=direct",
+        // several for one service: "youtube=socks5://warp:1080|socks5://warp:1081"
         serviceProxies: env.SERVICE_PROXIES,
+
+        // lightwarp's api (e.g. http://warp:9090/) and its token: a warp tunnel
+        // whose ip a service blocks gets a new account. never without a token
+        lightwarpURL: env.LIGHTWARP_API_URL,
+        lightwarpToken: env.LIGHTWARP_API_TOKEN,
 
         // used only for comparing against old values when envs are being updated
         httpProxyValues: httpProxyVariables.map(k => String(env[k])).join(''),
@@ -193,6 +199,11 @@ export const validateEnvs = async (env) => {
 
     if (env.externalProxy) {
         validateProxyURL(env.externalProxy);
+    }
+
+    if (env.lightwarpURL && !URL.canParse(env.lightwarpURL)
+            || env.lightwarpURL && !/^https?:$/.test(new URL(env.lightwarpURL).protocol)) {
+        throw new Error('LIGHTWARP_API_URL must be an http(s) url');
     }
 
     if (env.serviceProxies) {

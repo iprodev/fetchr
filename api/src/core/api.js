@@ -25,6 +25,7 @@ import { buildGlobalDispatcher, withService } from "../misc/proxy.js";
 import * as APIKeys from "../security/api-keys.js";
 import * as Cookies from "../processing/cookie/manager.js";
 import * as YouTubeSession from "../processing/helpers/youtube-session.js";
+import * as Lightwarp from "../misc/lightwarp.js";
 
 const git = {
     branch: await getBranch(),
@@ -412,6 +413,9 @@ export const runAPI = async (express, app, __dirname, isPrimary = true) => {
         if (env.ytSessionServer) {
             YouTubeSession.setup();
         }
+
+        // warp tunnels youtube blocks get a new ip
+        Lightwarp.setup();
     });
 
     setupTunnelHandler();

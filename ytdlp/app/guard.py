@@ -84,12 +84,22 @@ PROXY_VARIABLES = ("YTDLP_PROXY", "ALL_PROXY", "HTTPS_PROXY", "HTTP_PROXY")
 
 
 def service_proxies(environ=os.environ):
-    """SERVICE_PROXIES (the same as the api's): {"youtube": "socks5://warp:1080"}"""
+    """SERVICE_PROXIES (the same as the api's): {"youtube": "socks5://warp:1080"}.
+    several proxies of a service are separated with "|", see proxy_list"""
     proxies = {}
     for entry in re.split(r"[,;\s]+", environ.get("SERVICE_PROXIES", "")):
         service, _, proxy = entry.partition("=")
         if service.strip() and proxy.strip():
             proxies[service.strip().lower()] = proxy.strip()
+    return proxies
+
+
+def proxy_list(value):
+    """"socks5://warp:1080|socks5://warp:1081" -> both, in order"""
+    proxies = []
+    for proxy in str(value or "").split("|"):
+        if proxy.strip() and proxy.strip() not in proxies:
+            proxies.append(proxy.strip())
     return proxies
 
 
@@ -101,7 +111,7 @@ def proxy_addresses(environ=os.environ, resolve=socket.getaddrinfo):
     """
     values = [environ.get(name) for name in PROXY_VARIABLES]
     values += [environ.get(name.lower()) for name in PROXY_VARIABLES]
-    values += [p for p in service_proxies(environ).values() if p != "direct"]
+    values += [p for value in service_proxies(environ).values() for p in proxy_list(value) if p != "direct"]
 
     allowed = set()
     for value in values:

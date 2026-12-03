@@ -1,7 +1,8 @@
 # lightwarp (github.com/iprodev/LightWarp) in place of the cloudflare warp client.
-# tunnel 1 is socks5://warp:1080 (what SERVICE_PROXIES uses), tunnels 2-4
-# are warp:1081-1083. nothing is published on the host; the docker networks
-# of the api, yt-dlp and youtube-pot are the only way in.
+# tunnel 1 is socks5://warp:1080, tunnels 2-4 are warp:1081-1083 (youtube
+# uses all of them, see SERVICE_PROXIES in .env). nothing is published on the
+# host; the docker networks of the api, yt-dlp and youtube-pot are the only
+# way in.
 # install.sh copies this file once and keeps it after that, so changes made
 # here stay. all settings: github.com/iprodev/LightWarp/blob/main/config.example.yaml
 data_dir: /data
@@ -14,8 +15,12 @@ pool:
   socks: ""
   http: ""
 api:
-  # for lightwarp's own commands (lightwarp status, test, replace N)
+  # for lightwarp's own commands (lightwarp status, test, replace N) and the
+  # api container, which asks for a new account when youtube blocks a tunnel.
+  # install.sh opens it to the containers with the token from .env
+  # (LIGHTWARP_API_TOKEN): it's never reachable without one
   listen: 127.0.0.1:9090
+  token: ""
 warp:
   # warp+ key for the accounts registered from now on. install.sh sets it
   # from WARP_LICENSE_KEY in .env

@@ -26,6 +26,8 @@ this document is not final and will expand over time. feel free to improve it!
 | API_LISTEN_ADDRESS  | `0.0.0.0` | `127.0.0.1`                           |
 | FREEBIND_CIDR       |           | `2001:db8::/32`                       |
 | SERVICE_PROXIES     |           | `youtube=socks5://10.0.0.3:1080`      |
+| LIGHTWARP_API_URL   |           | `http://warp:9090/`                   |
+| LIGHTWARP_API_TOKEN |           | `a-long-random-token`                 |
 
 #### undici proxy vars
 | name        | value example                         |
@@ -136,7 +138,7 @@ the container itself:
 - runs each lookup in its own process, `YTDLP_WORKERS` (default `2`) at a time, for at most `YTDLP_TIMEOUT` seconds (default `30`).
 - updates yt-dlp by itself every `YTDLP_UPDATE_HOURS` hours (default `24`, `0` turns it off), and restarts to use the new version.
 - `YTDLP_DISABLED_EXTRACTORS`: yt-dlp extractors that are never used, comma-separated (e.g. `bandcamp,imgur`).
-- `SERVICE_PROXIES`: the same as the api's. links of a service with a proxy are looked up through it, and only these proxies (and `YTDLP_PROXY`) may be reached on a non-public address.
+- `SERVICE_PROXIES`: the same as the api's. links of a service with a proxy are looked up through it, and only these proxies (and `YTDLP_PROXY`) may be reached on a non-public address. when a service has several, the api says which one its request uses, so the files work for its tunnels.
 - `YTDLP_PROXY`: a proxy for the other links. some sites only give files to the address that asked for them, so if the api downloads `generic` media through a proxy, yt-dlp should use the same one.
 - youtube needs a javascript runtime for yt-dlp: the image has deno.
 
@@ -191,9 +193,23 @@ SERVICE_PROXIES="youtube=socks5://user:password@10.0.0.3:1080, instagram=http://
 
 the proxy is used for every request of the service: while extracting media info, and while tunneling or remuxing the media itself. services that aren't in the list use `HTTP_PROXY`/`HTTPS_PROXY` (if set), or a direct connection. `NO_PROXY` only applies to the general proxy.
 
+a service can have several proxies, separated with `|` (no spaces), e.g. the tunnels of [lightwarp](https://github.com/iprodev/LightWarp), each with its own warp account and ip:
+```
+SERVICE_PROXIES="youtube=socks5://warp:1080|socks5://warp:1081|socks5://warp:1082|socks5://warp:1083"
+```
+- each request uses one of them, in turns, for everything: the lookup and the tunnels of its files (files like youtube's only work for the ip that asked for them). don't use a rotating proxy port for such services, for the same reason.
+- when youtube blocks the ip of a proxy (its bot check, `error.api.youtube.login`), the request is made again through the next one before the error is shown, and the blocked proxy is used last for 30 minutes.
+- `direct` can't be one of several proxies.
+- with [`LIGHTWARP_API_URL`](#lightwarp_api_url-lightwarp_api_token), a blocked warp tunnel gets a new account (a new ip) by itself.
+
 fetchr refuses to start if an entry is invalid or names an unknown service. `SERVICE_PROXIES` can't be used together with [`FREEBIND_CIDR`](#freebind_cidr).
 
 **security:** when the generic extractor uses a proxy (through `SERVICE_PROXIES` or the general proxy), the proxy resolves hostnames, so make sure it doesn't allow access to your internal networks.
+
+### LIGHTWARP_API_URL, LIGHTWARP_API_TOKEN
+the api of [lightwarp](https://github.com/iprodev/LightWarp) (its `api.listen`, e.g. `http://warp:9090/`) and its token (`api.token`). when a service blocks the ip of one of lightwarp's tunnels in `SERVICE_PROXIES` (a proxy on the same host as this url), lightwarp is asked for a new warp account for that tunnel, which comes with a new ip: `POST /api/slots/{n}/replace`, at most once per tunnel every 15 minutes. the tunnel is the one whose socks5 port is the proxy's.
+
+both are needed: lightwarp is never asked without a token. don't make lightwarp's api reachable from anywhere but fetchr's own network. `deploy/` sets all of this up (see `deploy/lightwarp.yaml`).
 
 ### API_EXTERNAL_PROXY (deprecated)
 > [!WARNING]

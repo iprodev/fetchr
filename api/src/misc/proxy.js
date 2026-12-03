@@ -1,10 +1,16 @@
 // outgoing proxy support:
 // - http(s) and socks (socks4, socks5) proxies via HTTP_PROXY/HTTPS_PROXY
-// - per-service proxies via SERVICE_PROXIES, e.g. "youtube=socks5://host:1080"
+// - per-service proxies via SERVICE_PROXIES, e.g. "youtube=socks5://host:1080",
+//   or several for one service: "youtube=socks5://warp:1080|socks5://warp:1081"
 //
 // services make requests with the global dispatcher, so the service a request
 // belongs to is tracked with AsyncLocalStorage (see withService) and the
 // global dispatcher picks the matching proxy.
+//
+// a service with several proxies (e.g. warp tunnels, each with its own ip)
+// uses one of them for the whole request: the lookup and the tunnels of its
+// files, since files may only work for the ip that asked for them. a proxy
+// whose ip the service blocks is used last for a while (see retryBlocked).
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import { SocksClient } from "socks";
@@ -30,10 +36,16 @@ const baseService = (service) => String(service ?? "")
     .replace(/-(subtitles|cover)$/, "")
     .replace(/^generic-(?=.)/, "");
 
-export const withService = (service, fn) =>
-    serviceContext.run({ service: baseService(service) }, fn);
+// proxy: the one a tunnel's request used, otherwise one is picked
+export const withService = (service, fn, proxy) => {
+    const base = baseService(service);
+    return serviceContext.run({ service: base, proxy: proxy ?? pickProxy(base) }, fn);
+}
 
 export const currentService = () => serviceContext.getStore()?.service;
+
+// the proxy of the current request, if its service has its own
+export const currentProxy = () => serviceContext.getStore()?.proxy;
 
 export const isSocksURL = (url) => {
     try {
@@ -171,33 +183,51 @@ class EnvProxyDispatcher extends Dispatcher {
     }
 }
 
-// global dispatcher: the proxy of the current service if it has one,
-// otherwise the general proxy settings
+// global dispatcher: the proxy of the current request if its service has
+// its own, otherwise the general proxy settings
 class ServiceProxyRouter extends Dispatcher {
     #fallback;
     #services;
+    #agents;
 
-    constructor(fallback, services) {
+    // services: service -> its proxies, agents: proxy -> its dispatcher
+    constructor(fallback, services, agents) {
         super();
         this.#fallback = fallback;
         this.#services = services;
+        this.#agents = agents;
+    }
+
+    #pick() {
+        const store = serviceContext.getStore();
+        const proxies = this.#services.get(store?.service);
+        if (!proxies) return this.#fallback;
+
+        // a proxy from before SERVICE_PROXIES changed isn't used anymore
+        const proxy = proxies.includes(store.proxy) ? store.proxy : proxies[0];
+        return this.#agents.get(proxy);
     }
 
     dispatch(options, handler) {
-        const target = this.#services.get(currentService()) ?? this.#fallback;
-        return target.dispatch(options, handler);
+        return this.#pick().dispatch(options, handler);
     }
 
     async close() {
-        await Promise.all([this.#fallback, ...this.#services.values()].map(d => d.close()));
+        await Promise.all([this.#fallback, ...this.#agents.values()].map(d => d.close()));
     }
 
     async destroy(err) {
-        await Promise.all([this.#fallback, ...this.#services.values()].map(d => d.destroy(err)));
+        await Promise.all([this.#fallback, ...this.#agents.values()].map(d => d.destroy(err)));
     }
 }
 
-// "youtube=socks5://host:1080, instagram=http://host:8080, tiktok=direct"
+// "socks5://warp:1080|socks5://warp:1081" -> both
+export const parseProxyList = (value) => [...new Set(
+    String(value ?? "").split("|").map(proxy => proxy.trim()).filter(Boolean)
+)];
+
+// "youtube=socks5://host:1080, instagram=http://host:8080, tiktok=direct",
+// several proxies of one service are separated with "|"
 export const parseServiceProxies = (value, knownServices) => {
     const proxies = new Map();
     if (!value?.trim()) return proxies;
@@ -215,11 +245,22 @@ export const parseServiceProxies = (value, knownServices) => {
             throw new Error(`unknown service in SERVICE_PROXIES: ${service}`);
         }
 
-        if (proxy !== DIRECT) {
-            validateProxyURL(proxy);
+        const list = parseProxyList(proxy);
+        if (!list.length) {
+            throw new Error(`invalid SERVICE_PROXIES entry: ${entry}`);
         }
 
-        proxies.set(service, proxy);
+        // "direct" is checked differently (see network.js), so a service
+        // either has proxies or goes directly
+        if (list.length > 1 && list.includes(DIRECT)) {
+            throw new Error(`"${DIRECT}" can't be one of several proxies: ${entry}`);
+        }
+
+        for (const item of list) {
+            if (item !== DIRECT) validateProxyURL(item);
+        }
+
+        proxies.set(service, list.join("|"));
     }
 
     return proxies;
@@ -227,14 +268,98 @@ export const parseServiceProxies = (value, knownServices) => {
 
 const proxyEnv = (key) => process.env[key] ?? process.env[key.toLowerCase()];
 
+// services -> their proxies
 let config = { general: false, services: new Map() };
 
 // whether requests of a service go through a proxy (in which case the
 // proxy, not this server, resolves hostnames)
 export const hasProxyFor = (service) => {
-    const proxy = config.services.get(baseService(service));
-    if (proxy !== undefined) return proxy !== DIRECT;
+    const proxies = config.services.get(baseService(service));
+    if (proxies !== undefined) return proxies[0] !== DIRECT;
     return config.general;
+}
+
+// how long a proxy whose ip a service blocked is used last
+export const BLOCKED_FOR = 30 * 60 * 1000;
+
+// proxy -> until when it's blocked
+const blocked = new Map();
+const turns = new Map();
+const blockedListeners = new Set();
+
+export const isBlocked = (proxy) => (blocked.get(proxy) ?? 0) > Date.now();
+
+export const unblockProxy = (proxy) => blocked.delete(proxy);
+
+// listener(proxy, service): e.g. to get the proxy a new ip (see lightwarp.js)
+export const onBlockedProxy = (listener) => {
+    blockedListeners.add(listener);
+    return () => blockedListeners.delete(listener);
+}
+
+export const blockProxy = (proxy, service) => {
+    blocked.set(proxy, Date.now() + BLOCKED_FOR);
+    for (const listener of blockedListeners) {
+        try {
+            listener(proxy, service);
+        } catch {}
+    }
+}
+
+// one of a service's proxies for a request, in turns. blocked ones only
+// when all are, and nothing when every proxy is in "except"
+export const pickProxy = (service, except) => {
+    service = baseService(service);
+    const proxies = config.services.get(service);
+    if (!proxies || proxies[0] === DIRECT) return;
+
+    const left = except ? proxies.filter(proxy => !except.has(proxy)) : proxies;
+    const usable = left.filter(proxy => !isBlocked(proxy));
+    const choices = usable.length ? usable : left;
+    if (!choices.length) return;
+
+    const turn = turns.get(service) ?? 0;
+    turns.set(service, turn + 1);
+    return choices[turn % choices.length];
+}
+
+// host:port of a proxy, without its username and password, for logs
+export const proxyName = (proxy) => {
+    try {
+        return new URL(proxy).host;
+    } catch {
+        return "proxy";
+    }
+}
+
+// runs a request of the current service (fn) again through its other
+// proxies while its answer says the proxy's ip is blocked (isBlockedAnswer),
+// e.g. youtube's bot check. the proxy that worked stays the request's, for
+// its tunnels. the last answer is returned when every proxy is blocked
+export const retryBlocked = async (fn, isBlockedAnswer) => {
+    const store = serviceContext.getStore();
+    const tried = new Set();
+    let answer = await fn();
+
+    while (store?.proxy && isBlockedAnswer(answer)) {
+        tried.add(store.proxy);
+        blockProxy(store.proxy, store.service);
+
+        const next = pickProxy(store.service, tried);
+        if (!next) break;
+
+        console.error(`${store.service}: ${proxyName(store.proxy)} is blocked, trying ${proxyName(next)}`);
+        store.proxy = next;
+        answer = await fn();
+    }
+
+    return answer;
+}
+
+// for tests: forgets blocked proxies and turns
+export const resetProxyState = () => {
+    blocked.clear();
+    turns.clear();
 }
 
 export const buildGlobalDispatcher = ({ externalProxy, serviceProxies, knownServices }) => {
@@ -247,16 +372,23 @@ export const buildGlobalDispatcher = ({ externalProxy, serviceProxies, knownServ
         ? new EnvProxyDispatcher({ httpProxy, httpsProxy, noProxy })
         : new EnvHttpProxyAgent(externalProxy ? { httpProxy: externalProxy } : {});
 
-    const services = parseServiceProxies(serviceProxies, knownServices);
+    const services = new Map(
+        [...parseServiceProxies(serviceProxies, knownServices)]
+            .map(([ service, proxies ]) => [ service, parseProxyList(proxies) ])
+    );
 
     config = {
         general: !!(httpProxy || httpsProxy),
         services,
     };
 
-    const serviceAgents = new Map(
-        [...services].map(([ service, proxy ]) => [ service, createProxyAgent(proxy) ])
-    );
+    // one dispatcher per proxy, shared by the services that use it
+    const agents = new Map();
+    for (const proxies of services.values()) {
+        for (const proxy of proxies) {
+            if (!agents.has(proxy)) agents.set(proxy, createProxyAgent(proxy));
+        }
+    }
 
-    return new ServiceProxyRouter(fallback, serviceAgents);
+    return new ServiceProxyRouter(fallback, services, agents);
 }

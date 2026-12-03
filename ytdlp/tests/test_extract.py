@@ -101,6 +101,18 @@ class ProxyFor(unittest.TestCase):
             self.assertEqual(extract.proxy_for("tiktok"), "socks5://other:1080")
             self.assertEqual(extract.proxy_for("generic"), "socks5://other:1080")
 
+    def test_one_of_several_proxies(self):
+        env = {"SERVICE_PROXIES": "youtube=socks5://warp:1080|socks5://warp:1081|socks5://warp:1082"}
+        with mock.patch.dict(extract.os.environ, env, clear=True):
+            self.assertEqual(extract.proxies_of("youtube"), ["socks5://warp:1080", "socks5://warp:1081", "socks5://warp:1082"])
+            # the one the api's request uses, so the files work for its tunnels
+            self.assertEqual(extract.proxy_for("youtube", "socks5://warp:1082"), "socks5://warp:1082")
+            self.assertEqual(extract.options("youtube", "socks5://warp:1081")["proxy"], "socks5://warp:1081")
+            # otherwise the first
+            self.assertEqual(extract.proxy_for("youtube"), "socks5://warp:1080")
+            self.assertEqual(extract.proxy_for("youtube", "socks5://other:1080"), "socks5://warp:1080")
+            self.assertEqual(extract.proxies_of("generic"), [])
+
 
 class Extract(unittest.TestCase):
     def test_links_are_checked_first(self):

@@ -74,12 +74,19 @@ class _QuietLogger:
         pass
 
 
-def proxy_for(service):
-    """the proxy of the fetchr service the link is from (SERVICE_PROXIES, like
-    the api), so its files work for the address the api downloads them from"""
-    proxy = guard.service_proxies().get(str(service or "generic").lower())
-    if proxy and proxy != "direct":
-        return proxy
+def proxies_of(service):
+    """the proxies of a fetchr service (SERVICE_PROXIES, like the api)"""
+    proxies = guard.proxy_list(guard.service_proxies().get(str(service or "generic").lower()))
+    return [p for p in proxies if p != "direct"]
+
+
+def proxy_for(service, wanted=None):
+    """the proxy of the fetchr service the link is from, so its files work for
+    the address the api downloads them from. when the service has several,
+    the api says which one its request uses (wanted)"""
+    proxies = proxies_of(service)
+    if proxies:
+        return wanted if wanted in proxies else proxies[0]
     return os.environ.get("YTDLP_PROXY") or None
 
 
@@ -88,8 +95,8 @@ def proxy_for(service):
 JS_RUNTIMES = {name: {} for name in ("deno", "node") if shutil.which(name)}
 
 
-def options(service=None):
-    proxy = proxy_for(service)
+def options(service=None, proxy=None):
+    proxy = proxy_for(service, proxy)
     return {
         "quiet": True,
         "no_warnings": True,
@@ -169,7 +176,7 @@ def error_code(error):
     return "fetch.fail"
 
 
-def extract(url, service=None):
+def extract(url, service=None, proxy=None):
     if guard.check_url(url):
         return {"ok": False, "error": "unsafe"}
     if not find_extractor(url):
@@ -177,7 +184,7 @@ def extract(url, service=None):
 
     guard.allow_proxies()
     try:
-        with yt_dlp.YoutubeDL(options(service)) as ydl:
+        with yt_dlp.YoutubeDL(options(service, proxy)) as ydl:
             info = ydl.extract_info(url, download=False)
     except DownloadError as e:
         return {"ok": False, "error": error_code(e)}
@@ -192,10 +199,10 @@ def extract(url, service=None):
     return {"ok": True, "info": trim(info)}
 
 
-def work(url, service, conn):
+def work(url, service, proxy, conn):
     """runs in a worker process: sends the result back through the pipe"""
     try:
-        result = extract(url, service)
+        result = extract(url, service, proxy)
     except BaseException:
         result = {"ok": False, "error": "fetch.fail"}
 

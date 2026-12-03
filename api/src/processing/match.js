@@ -8,6 +8,7 @@ import matchAction from "./match-action.js";
 
 import { friendlyServiceName } from "./service-alias.js";
 import { describeError } from "../misc/utils.js";
+import { retryBlocked } from "../misc/proxy.js";
 
 import bilibili from "./services/bilibili.js";
 import reddit from "./services/reddit.js";
@@ -45,6 +46,9 @@ const logServiceError = (host, e) => {
     console.error(`${host}: ${describeError(e)}`);
     if (e?.stack) console.error(e.stack.split("\n").slice(1, 6).join("\n"));
 }
+
+// youtube's bot check: it blocked the ip the request came from
+const ipBlocked = (r) => r?.error === "youtube.login";
 
 // errors yt-dlp wouldn't do better with
 const noFallback = new Set(["content.too_long", "content.video.live", "content.paid"]);
@@ -156,7 +160,9 @@ export default async function({ host, patternMatch, params, authType }) {
                             }
                         }
 
-                        r = await youtube(fetchInfo);
+                        // with several proxies (e.g. warp tunnels), the next one
+                        // is tried when youtube blocked this one's ip
+                        r = await retryBlocked(() => youtube(fetchInfo), ipBlocked);
                         break;
 
                     case "reddit":

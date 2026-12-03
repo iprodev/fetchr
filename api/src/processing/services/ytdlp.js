@@ -12,6 +12,7 @@ import { env } from "../../config.js";
 import { createStream } from "../../stream/manage.js";
 import { sanitizeString } from "../create-filename.js";
 import { assertSafeURL, getSafeDispatcher, readLimitedText, MAX_REDIRECTS } from "../../security/network.js";
+import { currentProxy, currentService } from "../../misc/proxy.js";
 
 // the yt-dlp container is asked directly, never through a service's proxy
 const agent = new Agent();
@@ -36,12 +37,16 @@ const KEPT_AUDIO = new Set(["mp3", "m4a", "opus", "ogg", "wav"]);
 // headers of yt-dlp's that are sent along with the file requests
 const PASSED_HEADERS = new Set(["user-agent", "referer", "origin", "accept-language"]);
 
-// the service tells the container which proxy to use (the same as SERVICE_PROXIES)
+// the service tells the container which proxy to use (the same as SERVICE_PROXIES).
+// when the service has several, the one this request uses goes along, so the
+// files work for the tunnels (they use it too)
 export const askYtdlp = async (url, service = "generic") => {
+    const proxy = currentService() === service ? currentProxy() : undefined;
+
     const response = await request(new URL("extract", env.ytdlpURL), {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ url, service }),
+        body: JSON.stringify({ url, service, ...(proxy ? { proxy } : {}) }),
         dispatcher: agent,
         signal: AbortSignal.timeout(LOOKUP_TIMEOUT),
     });

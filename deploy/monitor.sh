@@ -127,8 +127,8 @@ check_api() {
 }
 
 # warp is lightwarp: "lightwarp test" checks every tunnel now (its image has
-# no shell or curl). tunnel 1 (port 1080) is the one youtube-pot and, by
-# default, youtube use, so it has to be healthy
+# no shell or curl). tunnel 1 (port 1080) is the one youtube-pot uses (and
+# youtube, with the others), so it has to be healthy
 check_warp() {
     compose exec -T warp lightwarp test 2>/dev/null \
         | awk '$1 == "1" && $2 ~ /:1080$/ && $3 == "up" && $4 == "ok" { found = 1 } END { exit !found }'
@@ -227,9 +227,11 @@ fix_warp() {
     wait_for check_warp 90
 }
 
-# youtube blocks an ip with a bot check (error.api.youtube.login). a new warp account
-# comes with a new ip, so tunnel 1 gets one from lightwarp, and youtube is
-# checked again. the other accounts are kept
+# youtube blocks an ip with a bot check (error.api.youtube.login). the api
+# already tries its other tunnels then (and asks lightwarp for new accounts),
+# so this means none of them worked. a new warp account comes with a new ip,
+# so tunnel 1 gets one from lightwarp, and youtube is checked again. the
+# other accounts are kept
 fix_youtube() {
     [[ "$YOUTUBE_ERROR" == "error.api.youtube.login" ]] || return 1
     recently youtube 900 && return 1

@@ -29,10 +29,10 @@ class Requests(unittest.TestCase):
     def test_the_service_is_passed_on(self):
         with mock.patch.object(server, "lookup", return_value={"ok": True}) as lookup:
             self.assertEqual(post({"url": "https://a.example/v"})["status"], 200)
-            lookup.assert_called_with("https://a.example/v", "generic")
+            lookup.assert_called_with("https://a.example/v", "generic", None)
 
             post({"url": "https://www.youtube.com/watch?v=x", "service": "youtube"})
-            lookup.assert_called_with("https://www.youtube.com/watch?v=x", "youtube")
+            lookup.assert_called_with("https://www.youtube.com/watch?v=x", "youtube", None)
 
     def test_bad_requests(self):
         with mock.patch.object(server, "lookup") as lookup:
@@ -46,6 +46,25 @@ class Requests(unittest.TestCase):
             ):
                 self.assertEqual(post(body)["status"], 400, body)
             lookup.assert_not_called()
+
+    def test_the_proxy_of_the_apis_request(self):
+        env = {"SERVICE_PROXIES": "youtube=socks5://warp:1080|socks5://warp:1081,tiktok=direct"}
+        with mock.patch.dict(server.extract.os.environ, env, clear=True), \
+                mock.patch.object(server, "lookup", return_value={"ok": True}) as lookup:
+            link = "https://www.youtube.com/watch?v=x"
+            self.assertEqual(post({"url": link, "service": "youtube", "proxy": "socks5://warp:1081"})["status"], 200)
+            lookup.assert_called_with(link, "youtube", "socks5://warp:1081")
+
+            # only one of the service's own proxies
+            for body in (
+                {"url": link, "service": "youtube", "proxy": "socks5://evil:1080"},
+                {"url": link, "service": "youtube", "proxy": ["socks5://warp:1081"]},
+                {"url": link, "service": "youtube", "proxy": "socks5://warp:1080|socks5://warp:1081"},
+                {"url": link, "service": "tiktok", "proxy": "direct"},
+                {"url": link, "service": "generic", "proxy": "socks5://warp:1080"},
+            ):
+                self.assertEqual(post(body), {"status": 400, "body": {"ok": False, "error": "bad proxy"}}, body)
+            self.assertEqual(lookup.call_count, 1)
 
 
 if __name__ == "__main__":
