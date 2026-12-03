@@ -114,9 +114,6 @@ fi
 nginx -t > /dev/null 2>&1 || die "the current nginx config has errors (nginx -t). fix them first, this script won't touch a broken config."
 ok "nginx, current config is valid"
 
-[[ -e /dev/net/tun ]] || die "/dev/net/tun is missing, warp can't run. the server needs kvm virtualization (not openvz/lxc)."
-ok "/dev/net/tun (needed by warp)"
-
 # ---------------------------------------------------------------- settings
 echo
 bold "2. settings"
@@ -474,6 +471,18 @@ bold "5. containers"
 
 cd "$INSTALL_DIR"
 docker compose pull
+
+# data of the cloudflare warp client that ran before lightwarp: kept as an
+# archive, and the folder is emptied for lightwarp's own accounts
+if [[ ( -f warp-data/reg.json || -f warp-data/conf.json ) && ! -f warp-data/accounts.json ]]; then
+    warp_backup="warp-data-old-$(date +%Y%m%d%H%M%S).tgz"
+    docker compose stop warp > /dev/null 2>&1 || true
+    tar -czf "$warp_backup" warp-data
+    chmod 600 "$warp_backup"
+    find warp-data -mindepth 1 -delete
+    ok "warp is lightwarp now. the old warp client's data is in $INSTALL_DIR/$warp_backup"
+fi
+
 docker compose up -d --remove-orphans
 ok "containers are running"
 
@@ -497,14 +506,19 @@ if [[ -n "$api_version" && -n "$RELEASE_VERSION" ]]; then
         || warn "the api runs v$api_version, but the latest release is v$RELEASE_VERSION. run this again in a few minutes"
 fi
 
+# lightwarp registers its accounts on the first start, which takes a moment
 info "checking warp..."
-warp_status=""
-for _ in $(seq 1 15); do
-    warp_status="$(docker compose exec -T warp curl -s --max-time 10 --socks5-hostname 127.0.0.1:1080 https://www.cloudflare.com/cdn-cgi/trace 2>/dev/null | grep '^warp=' || true)"
-    [[ "$warp_status" == "warp=on" || "$warp_status" == "warp=plus" ]] && break
+warp_healthy=""
+for _ in $(seq 1 30); do
+    warp_healthy="$(docker compose exec -T warp lightwarp status 2>/dev/null | grep -oE '[0-9]+/[0-9]+ healthy' || true)"
+    [[ "$warp_healthy" =~ ^([0-9]+)/([0-9]+) ]] && (( BASH_REMATCH[1] > 0 && BASH_REMATCH[1] == BASH_REMATCH[2] )) && break
     sleep 4
 done
-[[ "$warp_status" == "warp=on" || "$warp_status" == "warp=plus" ]] && ok "warp is connected ($warp_status)" || warn "warp isn't connected yet ($warp_status), check: docker compose -f $INSTALL_DIR/docker-compose.yml logs warp"
+if [[ "$warp_healthy" =~ ^([1-9][0-9]*)/ ]]; then
+    ok "warp is connected (lightwarp: ${warp_healthy/healthy/tunnels healthy})"
+else
+    warn "warp isn't connected yet (${warp_healthy:-no answer}), check: docker compose -f $INSTALL_DIR/docker-compose.yml exec warp lightwarp status"
+fi
 
 # yt-dlp (for sites fetchr doesn't support itself), unless it's turned off in .env
 if docker compose config --services 2>/dev/null | grep -qx ytdlp; then
