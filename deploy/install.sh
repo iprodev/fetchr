@@ -61,6 +61,27 @@ env_set() {
     fi
 }
 
+lightwarp_set() {
+    # lightwarp_set section key value: sets "  key: value" in a top-level
+    # section of lightwarp.yaml (added when it's missing), the rest of the
+    # file stays as it is
+    local section="$1" key="$2" value="$3" file="$INSTALL_DIR/lightwarp.yaml"
+    awk -v s="$section" -v k="$key" -v v="$value" '
+        function set() { print "  " k ": " v; done = 1 }
+        /^[^[:space:]#]/ {
+            if (in_section && !done) set()
+            in_section = ($0 ~ "^" s ":")
+        }
+        in_section && $0 ~ "^[[:space:]]+" k ":" { if (!done) set(); next }
+        { print }
+        END {
+            if (!done && !in_section) print s ":"
+            if (!done) set()
+        }
+    ' "$file" > "$file.tmp"
+    cat "$file.tmp" > "$file" && rm -f "$file.tmp"
+}
+
 [[ $EUID -eq 0 ]] || die "run this script with sudo: sudo ./install.sh"
 
 bold "fetchr installer"
@@ -222,6 +243,21 @@ if [[ -n "$(env_get BOT_TOKEN)" && -z "$(env_get TELEGRAM_API_URL)" && "$(env_ge
 fi
 
 cp "$SCRIPT_DIR/docker-compose.yml" "$INSTALL_DIR/docker-compose.yml"
+
+# settings of warp (lightwarp). copied once, so changes made there are kept
+if [[ ! -f "$INSTALL_DIR/lightwarp.yaml" ]]; then
+    cp "$SCRIPT_DIR/lightwarp.yaml" "$INSTALL_DIR/lightwarp.yaml"
+fi
+chmod 600 "$INSTALL_DIR/lightwarp.yaml"
+
+# a warp+ key in .env is used for the accounts lightwarp registers from now on
+warp_license="$(env_get WARP_LICENSE_KEY)"
+if [[ "$warp_license" =~ ^[A-Za-z0-9-]+$ ]]; then
+    lightwarp_set warp license "\"$warp_license\""
+elif [[ -n "$warp_license" ]]; then
+    warn "WARP_LICENSE_KEY in .env doesn't look like a warp+ key, it isn't used"
+fi
+
 mkdir -p "$INSTALL_DIR/warp-data" "$INSTALL_DIR/bot-data"
 # the bot runs as an unprivileged user (uid 1000) and keeps its database here
 chown 1000:1000 "$INSTALL_DIR/bot-data"
