@@ -9,8 +9,9 @@
 #
 # checks: the api answers, warp is connected, a youtube video can actually be
 # downloaded, yt-dlp answers, all containers run, and the disk isn't full.
-# fixes: restarts a stuck api, warp or yt-dlp, and when youtube fails,
-# registers warp again to get a new ip (at most once an hour).
+# fixes: restarts a stuck api, warp or yt-dlp, and when youtube blocks warp's
+# ip, lightwarp gives tunnel 1 a new account, which comes with a new ip (up
+# to 3 times, then again at most every 15 minutes while youtube still fails).
 
 set -uo pipefail
 
@@ -49,8 +50,8 @@ text() {
             warp.fixed) echo "🔧 WARP وصل نبود و دوباره راه‌اندازی شد. الان وصل است." ;;
             youtube.fail) echo "🔴 دانلود از یوتیوب کار نمی‌کند." ;;
             youtube.ok) echo "🟢 دانلود از یوتیوب دوباره کار می‌کند." ;;
-            youtube.fixed) echo "🔧 یوتیوب IP قبلی WARP را بلاک کرده بود. WARP دوباره ثبت‌نام شد و IP جدید گرفت. دانلود از یوتیوب دوباره کار می‌کند." ;;
-            youtube.unfixed) echo "ثبت‌نام دوباره‌ی WARP هم کمکی نکرد. لاگ‌ها را بررسی کنید: docker compose logs api warp youtube-pot" ;;
+            youtube.fixed) echo "🔧 یوتیوب IP تونل ۱ WARP را بلاک کرده بود. LightWarp به این تونل حساب جدیدی با IP جدید داد. دانلود از یوتیوب دوباره کار می‌کند." ;;
+            youtube.unfixed) echo "حساب جدید برای تونل ۱ WARP هم کمکی نکرد. هر ۱۵ دقیقه دوباره امتحان می‌شود. لاگ‌ها را بررسی کنید: docker compose logs api warp youtube-pot" ;;
             containers.fail) echo "🔴 این کانتینرها اجرا نمی‌شوند:" ;;
             containers.ok) echo "🟢 همه‌ی کانتینرها دوباره اجرا می‌شوند." ;;
             ytdlp.fail) echo "🔴 yt-dlp پاسخ نمی‌دهد. لینک سایت‌هایی که fetchr خودش پشتیبانی نمی‌کند کار نمی‌کند." ;;
@@ -71,8 +72,8 @@ text() {
             warp.fixed) echo "🔧 warp wasn't connected and was restarted. it's connected now." ;;
             youtube.fail) echo "🔴 youtube downloads don't work." ;;
             youtube.ok) echo "🟢 youtube downloads work again." ;;
-            youtube.fixed) echo "🔧 youtube had blocked warp's ip. warp registered again and got a new ip. youtube downloads work again." ;;
-            youtube.unfixed) echo "registering warp again didn't help. check the logs: docker compose logs api warp youtube-pot" ;;
+            youtube.fixed) echo "🔧 youtube had blocked the ip of warp's tunnel 1. lightwarp gave the tunnel a new account with a new ip. youtube downloads work again." ;;
+            youtube.unfixed) echo "new accounts for warp's tunnel 1 didn't help, it's tried again every 15 minutes. check the logs: docker compose logs api warp youtube-pot" ;;
             containers.fail) echo "🔴 these containers aren't running:" ;;
             containers.ok) echo "🟢 all containers are running again." ;;
             ytdlp.fail) echo "🔴 yt-dlp doesn't answer. links from sites fetchr doesn't support itself don't work." ;;
@@ -90,12 +91,14 @@ text() {
 # the token and the telegram api (also a local bot api server), so it's used
 # when it runs. otherwise telegram is called directly.
 alert() {
-    local message="🖥 fetchr · $(hostname)"$'\n\n'"$1"
+    local message
+    message="🖥 fetchr · $(hostname)"$'\n\n'"$1"
     log "alert: $1"
 
     [[ -n "$ADMIN_IDS" ]] || { log "no BOT_ADMIN_IDS in .env, the alert isn't sent"; return; }
 
     if [[ -n "$(compose ps -q --status running bot 2>/dev/null)" ]]; then
+        # shellcheck disable=SC2016 # javascript, not shell
         compose exec -T -e ALERT_TEXT="$message" -e ALERT_CHATS="$ADMIN_IDS" bot node -e '
             const api = (process.env.TELEGRAM_API_URL || "https://api.telegram.org").replace(/\/+$/, "");
             const chats = process.env.ALERT_CHATS.split(/[,\s]+/).filter(Boolean);
@@ -123,9 +126,12 @@ check_api() {
     curl -fs --max-time 10 "http://127.0.0.1:$API_PORT/" 2>/dev/null | grep -q '"fetchr"'
 }
 
+# warp is lightwarp: "lightwarp test" checks every tunnel now (its image has
+# no shell or curl). tunnel 1 (port 1080) is the one youtube-pot and, by
+# default, youtube use, so it has to be healthy
 check_warp() {
-    compose exec -T warp curl -s --max-time 15 --socks5-hostname 127.0.0.1:1080 \
-        https://www.cloudflare.com/cdn-cgi/trace 2>/dev/null | grep -qE '^warp=(on|plus)'
+    compose exec -T warp lightwarp test 2>/dev/null \
+        | awk '$1 == "1" && $2 ~ /:1080$/ && $3 == "up" && $4 == "ok" { found = 1 } END { exit !found }'
 }
 
 # asks the api for a youtube video and downloads the start of the file,
@@ -221,16 +227,23 @@ fix_warp() {
     wait_for check_warp 90
 }
 
-# a new warp registration usually comes with a new ip
+# youtube blocks an ip with a bot check (error.api.youtube.login). a new warp account
+# comes with a new ip, so tunnel 1 gets one from lightwarp, and youtube is
+# checked again. the other accounts are kept
 fix_youtube() {
-    recently youtube 3600 && return 1
+    [[ "$YOUTUBE_ERROR" == "error.api.youtube.login" ]] || return 1
+    recently youtube 900 && return 1
     mark_fix youtube
-    log "registering warp again"
-    compose stop warp > /dev/null 2>&1
-    find "$INSTALL_DIR/warp-data" -mindepth 1 -delete 2>/dev/null
-    compose up -d warp > /dev/null 2>&1
-    wait_for check_warp 120 || return 1
-    check_youtube
+    YOUTUBE_FIX_TRIED=1
+
+    local attempt
+    for attempt in 1 2 3; do
+        log "youtube blocks tunnel 1's ip, new warp account ($attempt/3): $(compose exec -T warp lightwarp replace 1 2>&1 | tail -n1)"
+        wait_for check_warp 60 || continue
+        check_youtube && return 0
+        [[ "$YOUTUBE_ERROR" == "error.api.youtube.login" ]] || return 1
+    done
+    return 1
 }
 
 # ------------------------------------------------------------ state
@@ -322,13 +335,14 @@ fi
 # youtube can only work when the api and warp do
 if (( api_ok && warp_ok )); then
     YOUTUBE_ERROR=""
+    YOUTUBE_FIX_TRIED=0
     if check_youtube; then
         report youtube ok
     elif can_fix && fix_youtube; then
         report youtube ok "" fixed
     else
         details="${YOUTUBE_ERROR:+($YOUTUBE_ERROR)}"
-        if can_fix && [[ "$(previous youtube)" == "ok" ]] && recently youtube 60; then
+        if (( YOUTUBE_FIX_TRIED )) && [[ "$(previous youtube)" == "ok" ]]; then
             details="$details"$'\n'"$(text youtube.unfixed)"
         fi
         report youtube fail "$details"
