@@ -75,6 +75,11 @@ class Proxies(unittest.TestCase):
             {("172.18.0.3", 1080), ("10.0.0.9", 8080)},
         )
         self.assertEqual(guard.proxy_addresses({}, resolve), set())
+        # several proxies of one service (warp tunnels)
+        self.assertEqual(
+            guard.proxy_addresses({"SERVICE_PROXIES": "youtube=socks5://warp:1080|socks5://warp:1081"}, resolve),
+            {("172.18.0.3", 1080), ("172.18.0.3", 1081)},
+        )
 
     def test_service_proxies(self):
         self.assertEqual(
@@ -82,6 +87,14 @@ class Proxies(unittest.TestCase):
             {"youtube": "socks5://warp:1080", "tiktok": "direct"},
         )
         self.assertEqual(guard.service_proxies({}), {})
+
+    def test_proxy_list(self):
+        self.assertEqual(
+            guard.proxy_list("socks5://warp:1080|socks5://warp:1081||socks5://warp:1080"),
+            ["socks5://warp:1080", "socks5://warp:1081"],
+        )
+        self.assertEqual(guard.proxy_list("direct"), ["direct"])
+        self.assertEqual(guard.proxy_list(None), [])
 
 
 class _Handler(BaseHTTPRequestHandler):

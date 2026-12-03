@@ -1,12 +1,14 @@
 """a small http server that gives the api yt-dlp's info about a link.
 
-    POST /extract  {"url": "https://...", "service": "youtube"}
+    POST /extract  {"url": "https://...", "service": "youtube", "proxy": "socks5://warp:1081"}
         -> {"ok": true, "info": {...}}
         -> {"ok": false, "error": "unsupported" | "unsafe" | "busy" | "timeout" | <fetchr error code>}
     GET /health    -> {"ok": true, "version": "<yt-dlp version>"}
 
 the service is the fetchr service of the link ("generic" for other sites):
-its proxy from SERVICE_PROXIES is used, like the api does.
+its proxy from SERVICE_PROXIES is used, like the api does. when it has
+several, "proxy" is the one the api's request uses (one of them), otherwise
+the first.
 it has no authentication: no port is published, only the api reaches it.
 each link is looked up in its own process, which is killed when it takes
 too long, and only a few run at once.
@@ -52,13 +54,13 @@ def log(message):
     print(f"[ytdlp] {message}", file=sys.stderr, flush=True)
 
 
-def run(url, service):
+def run(url, service, proxy=None):
     if not slots.acquire(timeout=QUEUE_WAIT):
         return {"ok": False, "error": "busy"}
 
     try:
         receiver, sender = context.Pipe(duplex=False)
-        process = context.Process(target=extract.work, args=(url, service, sender), daemon=True)
+        process = context.Process(target=extract.work, args=(url, service, proxy, sender), daemon=True)
         process.start()
         sender.close()
 
@@ -80,7 +82,7 @@ def run(url, service):
         slots.release()
 
 
-def lookup(url, service="generic"):
+def lookup(url, service="generic", proxy=None):
     """checks the link before a worker is started for it"""
     if extract.guard.check_url(url):
         return {"ok": False, "error": "unsafe"}
@@ -90,7 +92,7 @@ def lookup(url, service="generic"):
         return {"ok": False, "error": "unsupported"}
 
     started = time.monotonic()
-    result = run(url, service)
+    result = run(url, service, proxy)
     outcome = "ok" if result.get("ok") else result.get("error")
     # links aren't logged, only the site and the outcome
     log(f"{ie.ie_key()}: {outcome} in {time.monotonic() - started:.1f}s")
@@ -131,13 +133,17 @@ class Handler(BaseHTTPRequestHandler):
         try:
             body = json.loads(self.rfile.read(length))
             url, service = body.get("url"), body.get("service", "generic")
+            proxy = body.get("proxy")
         except (ValueError, AttributeError):
-            url = service = None
+            url = service = proxy = None
         if not isinstance(url, str) or not isinstance(service, str) \
                 or not re.fullmatch(r"[a-z0-9]{1,32}", service):
             return self.send_json(400, {"ok": False, "error": "bad request"})
+        # the proxy the api's request uses, one of the service's own
+        if proxy is not None and proxy not in extract.proxies_of(service):
+            return self.send_json(400, {"ok": False, "error": "bad proxy"})
 
-        self.send_json(200, lookup(url, service))
+        self.send_json(200, lookup(url, service, proxy))
 
 
 def installed_version():

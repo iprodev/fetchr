@@ -61,6 +61,27 @@ env_set() {
     fi
 }
 
+lightwarp_set() {
+    # lightwarp_set section key value: sets "  key: value" in a top-level
+    # section of lightwarp.yaml (added when it's missing), the rest of the
+    # file stays as it is
+    local section="$1" key="$2" value="$3" file="$INSTALL_DIR/lightwarp.yaml"
+    awk -v s="$section" -v k="$key" -v v="$value" '
+        function set() { print "  " k ": " v; done = 1 }
+        /^[^[:space:]#]/ {
+            if (in_section && !done) set()
+            in_section = ($0 ~ "^" s ":")
+        }
+        in_section && $0 ~ "^[[:space:]]+" k ":" { if (!done) set(); next }
+        { print }
+        END {
+            if (!done && !in_section) print s ":"
+            if (!done) set()
+        }
+    ' "$file" > "$file.tmp"
+    cat "$file.tmp" > "$file" && rm -f "$file.tmp"
+}
+
 [[ $EUID -eq 0 ]] || die "run this script with sudo: sudo ./install.sh"
 
 bold "fetchr installer"
@@ -92,9 +113,6 @@ if ! command -v nginx > /dev/null; then
 fi
 nginx -t > /dev/null 2>&1 || die "the current nginx config has errors (nginx -t). fix them first, this script won't touch a broken config."
 ok "nginx, current config is valid"
-
-[[ -e /dev/net/tun ]] || die "/dev/net/tun is missing, warp can't run. the server needs kvm virtualization (not openvz/lxc)."
-ok "/dev/net/tun (needed by warp)"
 
 # ---------------------------------------------------------------- settings
 echo
@@ -222,6 +240,44 @@ if [[ -n "$(env_get BOT_TOKEN)" && -z "$(env_get TELEGRAM_API_URL)" && "$(env_ge
 fi
 
 cp "$SCRIPT_DIR/docker-compose.yml" "$INSTALL_DIR/docker-compose.yml"
+
+# settings of warp (lightwarp). copied once, so changes made there are kept
+if [[ ! -f "$INSTALL_DIR/lightwarp.yaml" ]]; then
+    cp "$SCRIPT_DIR/lightwarp.yaml" "$INSTALL_DIR/lightwarp.yaml"
+fi
+chmod 600 "$INSTALL_DIR/lightwarp.yaml"
+
+lightwarp_before="$(cksum < "$INSTALL_DIR/lightwarp.yaml")"
+
+# a warp+ key in .env is used for the accounts lightwarp registers from now on
+warp_license="$(env_get WARP_LICENSE_KEY)"
+if [[ "$warp_license" =~ ^[A-Za-z0-9-]+$ ]]; then
+    lightwarp_set warp license "\"$warp_license\""
+elif [[ -n "$warp_license" ]]; then
+    warn "WARP_LICENSE_KEY in .env doesn't look like a warp+ key, it isn't used"
+fi
+
+# lightwarp's api: the api asks it for a new warp account (a new ip) when
+# youtube blocks a tunnel. only the containers reach it, and only with a token
+lightwarp_token="$(env_get LIGHTWARP_API_TOKEN)"
+if [[ ! "$lightwarp_token" =~ ^[A-Za-z0-9_-]{24,}$ ]]; then
+    lightwarp_token="$(od -An -tx1 -N24 /dev/urandom | tr -d ' \n')"
+    env_set LIGHTWARP_API_TOKEN "$lightwarp_token"
+fi
+lightwarp_set api listen '"0.0.0.0:9090"'
+lightwarp_set api token "\"$lightwarp_token\""
+
+# lightwarp reads its settings when it starts
+lightwarp_changed=0
+[[ "$(cksum < "$INSTALL_DIR/lightwarp.yaml")" == "$lightwarp_before" ]] || lightwarp_changed=1
+
+# warp has 4 tunnels now, each with its own ip: youtube uses all of them.
+# only the old default is changed, a value of your own stays
+if [[ "$(env_get SERVICE_PROXIES)" == "youtube=socks5://warp:1080" ]]; then
+    env_set SERVICE_PROXIES "youtube=socks5://warp:1080|socks5://warp:1081|socks5://warp:1082|socks5://warp:1083"
+    ok "youtube goes through all 4 warp tunnels now (SERVICE_PROXIES in .env)"
+fi
+
 mkdir -p "$INSTALL_DIR/warp-data" "$INSTALL_DIR/bot-data"
 # the bot runs as an unprivileged user (uid 1000) and keeps its database here
 chown 1000:1000 "$INSTALL_DIR/bot-data"
@@ -438,7 +494,22 @@ bold "5. containers"
 
 cd "$INSTALL_DIR"
 docker compose pull
+
+# data of the cloudflare warp client that ran before lightwarp: kept as an
+# archive, and the folder is emptied for lightwarp's own accounts
+if [[ ( -f warp-data/reg.json || -f warp-data/conf.json ) && ! -f warp-data/accounts.json ]]; then
+    warp_backup="warp-data-old-$(date +%Y%m%d%H%M%S).tgz"
+    docker compose stop warp > /dev/null 2>&1 || true
+    tar -czf "$warp_backup" warp-data
+    chmod 600 "$warp_backup"
+    find warp-data -mindepth 1 -delete
+    ok "warp is lightwarp now. the old warp client's data is in $INSTALL_DIR/$warp_backup"
+fi
+
 docker compose up -d --remove-orphans
+if (( lightwarp_changed )); then
+    docker compose restart warp > /dev/null || warn "couldn't restart warp for its new settings: docker compose restart warp"
+fi
 ok "containers are running"
 
 info "waiting for the api..."
@@ -461,14 +532,19 @@ if [[ -n "$api_version" && -n "$RELEASE_VERSION" ]]; then
         || warn "the api runs v$api_version, but the latest release is v$RELEASE_VERSION. run this again in a few minutes"
 fi
 
+# lightwarp registers its accounts on the first start, which takes a moment
 info "checking warp..."
-warp_status=""
-for _ in $(seq 1 15); do
-    warp_status="$(docker compose exec -T warp curl -s --max-time 10 --socks5-hostname 127.0.0.1:1080 https://www.cloudflare.com/cdn-cgi/trace 2>/dev/null | grep '^warp=' || true)"
-    [[ "$warp_status" == "warp=on" || "$warp_status" == "warp=plus" ]] && break
+warp_healthy=""
+for _ in $(seq 1 30); do
+    warp_healthy="$(docker compose exec -T warp lightwarp status 2>/dev/null | grep -oE '[0-9]+/[0-9]+ healthy' || true)"
+    [[ "$warp_healthy" =~ ^([0-9]+)/([0-9]+) ]] && (( BASH_REMATCH[1] > 0 && BASH_REMATCH[1] == BASH_REMATCH[2] )) && break
     sleep 4
 done
-[[ "$warp_status" == "warp=on" || "$warp_status" == "warp=plus" ]] && ok "warp is connected ($warp_status)" || warn "warp isn't connected yet ($warp_status), check: docker compose -f $INSTALL_DIR/docker-compose.yml logs warp"
+if [[ "$warp_healthy" =~ ^([1-9][0-9]*)/ ]]; then
+    ok "warp is connected (lightwarp: ${warp_healthy/healthy/tunnels healthy})"
+else
+    warn "warp isn't connected yet (${warp_healthy:-no answer}), check: docker compose -f $INSTALL_DIR/docker-compose.yml exec warp lightwarp status"
+fi
 
 # yt-dlp (for sites fetchr doesn't support itself), unless it's turned off in .env
 if docker compose config --services 2>/dev/null | grep -qx ytdlp; then

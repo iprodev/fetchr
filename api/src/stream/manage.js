@@ -12,6 +12,7 @@ import { hashHmac } from "../security/secrets.js";
 import { zip } from "../misc/utils.js";
 import { getSafeDispatcher } from "../security/network.js";
 import { isGenericService } from "../processing/service-config.js";
+import { currentProxy } from "../misc/proxy.js";
 
 // optional dependency
 const freebind = env.freebindCIDR && await import('freebind').catch(() => {});
@@ -42,6 +43,10 @@ export function createStream(obj) {
 
             requestIP: obj.requestIP,
             headers: obj.headers,
+
+            // the proxy the request used, when its service has several:
+            // files may only work for the ip that asked for them
+            proxy: obj.proxy ?? currentProxy(),
 
             metadata: obj.fileMetadata || false,
 
@@ -185,6 +190,7 @@ export function createInternalStream(url, obj = {}, isSubtitles) {
         headers,
         controller,
         dispatcher,
+        proxy: obj.proxy,
         isHLS: obj.isHLS,
         transplant: obj.transplant
     });

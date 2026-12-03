@@ -1,4 +1,4 @@
-# fetchr: api, yt-dlp, youtube po token provider, cloudflare warp and the telegram bot.
+# fetchr: api, yt-dlp, youtube po token provider, cloudflare warp (lightwarp) and the telegram bot.
 # settings live in .env (made by install.sh, see .env.example).
 # nothing here is reachable from the internet directly: the api only listens
 # on 127.0.0.1 and nginx on the host forwards api.<domain> to it.
@@ -21,8 +21,14 @@ services:
             DISABLED_SERVICES: ${DISABLED_SERVICES:-newgrounds}
             # po token & visitor data for youtube, from the youtube-pot service
             YOUTUBE_SESSION_SERVER: http://youtube-pot:4416/
-            # only these services go through warp, the rest connect directly
-            SERVICE_PROXIES: ${SERVICE_PROXIES:-youtube=socks5://warp:1080}
+            # only these services go through warp, the rest connect directly.
+            # youtube uses all 4 warp tunnels (each its own ip), one per
+            # request, and the next one when youtube blocks a tunnel's ip
+            SERVICE_PROXIES: ${SERVICE_PROXIES:-youtube=socks5://warp:1080|socks5://warp:1081|socks5://warp:1082|socks5://warp:1083}
+            # a tunnel youtube blocks gets a new warp account (a new ip) from
+            # lightwarp's api. the token is made by install.sh
+            LIGHTWARP_API_URL: ${LIGHTWARP_API_URL-http://warp:9090/}
+            LIGHTWARP_API_TOKEN: ${LIGHTWARP_API_TOKEN:-}
             # api keys (the telegram bot has one)
             API_KEY_URL: file:///keys.json
             # cookies of accounts (e.g. instagram, for age-limited posts).
@@ -76,7 +82,7 @@ services:
             # sites that are never looked up, e.g. bandcamp,imgur
             YTDLP_DISABLED_EXTRACTORS: ${YTDLP_DISABLED_EXTRACTORS:-}
             # the same as the api's
-            SERVICE_PROXIES: ${SERVICE_PROXIES:-youtube=socks5://warp:1080}
+            SERVICE_PROXIES: ${SERVICE_PROXIES:-youtube=socks5://warp:1080|socks5://warp:1081|socks5://warp:1082|socks5://warp:1083}
         networks:
             - ytdlp
         depends_on:
@@ -95,28 +101,27 @@ services:
         depends_on:
             - warp
 
-    # official cloudflare warp client with a socks5/http proxy on port 1080.
-    # only other containers can reach it, no port is published.
+    # lightwarp (github.com/iprodev/LightWarp): 4 cloudflare warp accounts in
+    # one small process (userspace wireguard, no tun device or extra
+    # capabilities). each account is a socks5 proxy with its own ip: tunnel 1
+    # is warp:1080, the others warp:1081-1083. settings in lightwarp.yaml,
+    # accounts in warp-data/. only other containers can reach it, no port is
+    # published. its api (warp:9090) needs the token from .env.
     warp:
-        image: caomingjun/warp:2026.8.2115.0-2.12.0
+        image: ghcr.io/iprodev/lightwarp:v0.1.1
         restart: unless-stopped
-        device_cgroup_rules:
-            - "c 10:200 rwm"
-        devices:
-            - /dev/net/tun:/dev/net/tun
         environment:
-            WARP_SLEEP: 2
-            WARP_LICENSE_KEY: ${WARP_LICENSE_KEY:-}
-        # these only affect the network inside this container, not the server
-        cap_add:
-            - MKNOD
-            - AUDIT_WRITE
-            - NET_ADMIN
-        sysctls:
-            - net.ipv6.conf.all.disable_ipv6=0
-            - net.ipv4.conf.all.src_valid_mark=1
+            GOMEMLIMIT: 64MiB
+        mem_limit: 128m
         volumes:
-            - ./warp-data:/var/lib/cloudflare-warp
+            - ./lightwarp.yaml:/etc/lightwarp/config.yaml:ro
+            - ./warp-data:/data
+        healthcheck:
+            test: ["CMD", "lightwarp", "status"]
+            interval: 60s
+            timeout: 15s
+            retries: 3
+            start_period: 30s
         # yt-dlp uses it too, for links of services that go through warp
         networks:
             - default

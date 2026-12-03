@@ -12,7 +12,8 @@ GET  /health                           -> {"ok": true, "version": "<yt-dlp versi
 - only links yt-dlp has a dedicated extractor for are looked up (`unsupported`
   otherwise). yt-dlp's own generic extractor is never used.
 - `service` is fetchr's service of the link (`generic` for other sites, the
-  default): its proxy from `SERVICE_PROXIES` (the same as the api's) is used,
+  default): its proxy from `SERVICE_PROXIES` (the same as the api's) is used
+  (when it has several, the one the api's request uses: `"proxy"`),
   so the files work for the address the api downloads them from.
 - youtube needs a javascript runtime: the image has deno.
 - every connection is checked: only public addresses are allowed, redirects
