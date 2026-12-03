@@ -1,4 +1,4 @@
-# fetchr: api, yt-dlp, youtube po token provider, cloudflare warp and the telegram bot.
+# fetchr: api, yt-dlp, youtube po token provider, cloudflare warp (lightwarp) and the telegram bot.
 # settings live in .env (made by install.sh, see .env.example).
 # nothing here is reachable from the internet directly: the api only listens
 # on 127.0.0.1 and nginx on the host forwards api.<domain> to it.
@@ -95,28 +95,27 @@ services:
         depends_on:
             - warp
 
-    # official cloudflare warp client with a socks5/http proxy on port 1080.
-    # only other containers can reach it, no port is published.
+    # lightwarp (github.com/iprodev/LightWarp): 4 cloudflare warp accounts in
+    # one small process (userspace wireguard, no tun device or extra
+    # capabilities). each account is a socks5 proxy with its own ip: tunnel 1
+    # is warp:1080, the others warp:1081-1083. settings in lightwarp.yaml,
+    # accounts in warp-data/. only other containers can reach it, no port is
+    # published.
     warp:
-        image: caomingjun/warp:2026.8.2115.0-2.12.0
+        image: ghcr.io/iprodev/lightwarp:v0.1.1
         restart: unless-stopped
-        device_cgroup_rules:
-            - "c 10:200 rwm"
-        devices:
-            - /dev/net/tun:/dev/net/tun
         environment:
-            WARP_SLEEP: 2
-            WARP_LICENSE_KEY: ${WARP_LICENSE_KEY:-}
-        # these only affect the network inside this container, not the server
-        cap_add:
-            - MKNOD
-            - AUDIT_WRITE
-            - NET_ADMIN
-        sysctls:
-            - net.ipv6.conf.all.disable_ipv6=0
-            - net.ipv4.conf.all.src_valid_mark=1
+            GOMEMLIMIT: 64MiB
+        mem_limit: 128m
         volumes:
-            - ./warp-data:/var/lib/cloudflare-warp
+            - ./lightwarp.yaml:/etc/lightwarp/config.yaml:ro
+            - ./warp-data:/data
+        healthcheck:
+            test: ["CMD", "lightwarp", "status"]
+            interval: 60s
+            timeout: 15s
+            retries: 3
+            start_period: 30s
         # yt-dlp uses it too, for links of services that go through warp
         networks:
             - default
