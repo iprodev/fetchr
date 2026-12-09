@@ -1,0 +1,8680 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "NotifyCenter API",
+  "version": "1.9.0",
+  "description": "Self-hosted in-app and push notifications. See /docs for the full reference and /llms.txt for a short guide.",
+  "license": {
+   "name": "MIT",
+   "identifier": "MIT"
+  }
+ },
+ "servers": [
+  {
+   "url": "/"
+  }
+ ],
+ "tags": [
+  {
+   "name": "Client"
+  },
+  {
+   "name": "Push"
+  },
+  {
+   "name": "Notifications"
+  },
+  {
+   "name": "Users"
+  },
+  {
+   "name": "Analytics"
+  },
+  {
+   "name": "Segments"
+  },
+  {
+   "name": "Automations"
+  },
+  {
+   "name": "Apps"
+  },
+  {
+   "name": "Push administration"
+  },
+  {
+   "name": "Admin"
+  },
+  {
+   "name": "Server"
+  }
+ ],
+ "paths": {
+  "/v1/inbox": {
+   "get": {
+    "summary": "A user's live notifications",
+    "tags": [
+     "Client"
+    ],
+    "responses": {
+     "200": {
+      "description": "Inbox",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Inbox"
+        }
+       }
+      }
+     },
+     "304": {
+      "description": "Not modified"
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "publicKey": []
+     },
+     {
+      "publicKeyQuery": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "user",
+      "in": "query",
+      "required": true,
+      "description": "User ID or anonymous device ID",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "userHash",
+      "in": "query",
+      "required": false,
+      "description": "Required when the app requires signed users",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "platform",
+      "in": "query",
+      "required": false,
+      "description": "web, android, ios…",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "locale",
+      "in": "query",
+      "required": false,
+      "description": "fa, ckb, sv…",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "version",
+      "in": "query",
+      "required": false,
+      "description": "App version",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "tags",
+      "in": "query",
+      "required": false,
+      "description": "Comma separated",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "dismissed",
+      "in": "query",
+      "required": false,
+      "description": "1 to include dismissed",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/v1/inbox/events": {
+   "post": {
+    "summary": "Record seen, read, click, dismiss or unread",
+    "tags": [
+     "Client"
+    ],
+    "responses": {
+     "200": {
+      "description": "Applied",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "applied": {
+           "type": "integer"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "publicKey": []
+     },
+     {
+      "publicKeyQuery": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "user": {
+          "type": "string"
+         },
+         "userHash": {
+          "type": "string"
+         },
+         "id": {
+          "type": "string"
+         },
+         "type": {
+          "type": "string",
+          "enum": [
+           "seen",
+           "read",
+           "click",
+           "dismiss",
+           "unread"
+          ]
+         },
+         "events": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "id": {
+             "type": "string"
+            },
+            "type": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false
+          }
+         }
+        },
+        "required": [
+         "user"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/collect": {
+   "post": {
+    "summary": "Send page views and events for site statistics",
+    "tags": [
+     "Client"
+    ],
+    "responses": {
+     "202": {
+      "description": "Taken",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "accepted": {
+           "type": "integer"
+          },
+          "reason": {
+           "type": "string"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "publicKey": []
+     },
+     {
+      "publicKeyQuery": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "user": {
+          "type": "string",
+          "description": "Signed-in user, or an anonymous device ID"
+         },
+         "userHash": {
+          "type": "string"
+         },
+         "anonymous": {
+          "type": "boolean",
+          "description": "Count signed-out visitors by device ID; only with their consent"
+         },
+         "events": {
+          "type": "array",
+          "items": {
+           "$ref": "#/components/schemas/CollectEvent"
+          },
+          "minItems": 1,
+          "maxItems": 50
+         }
+        },
+        "required": [
+         "events"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "description": "Ignored (accepted: 0) when statistics are off for the app, or for bots. Plain text bodies are accepted, for sendBeacon."
+   }
+  },
+  "/v1/identify": {
+   "post": {
+    "summary": "Tell about the user: name, plan and other properties",
+    "tags": [
+     "Client"
+    ],
+    "responses": {
+     "200": {
+      "description": "All properties of the user",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UserProps"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "publicKey": []
+     },
+     {
+      "publicKeyQuery": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "user": {
+          "type": "string"
+         },
+         "userHash": {
+          "type": "string"
+         },
+         "props": {
+          "type": "object",
+          "description": "Text, numbers or booleans by name; null removes one"
+         }
+        },
+        "required": [
+         "user",
+         "props"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "description": "Notifications use the properties in {{name|fallback}} placeholders and segments filter by them. Up to 50 per user."
+   }
+  },
+  "/v1/inbox/read-all": {
+   "post": {
+    "summary": "Mark every visible inbox notification read",
+    "tags": [
+     "Client"
+    ],
+    "responses": {
+     "200": {
+      "description": "Updated",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "updated": {
+           "type": "integer"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "publicKey": []
+     },
+     {
+      "publicKeyQuery": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "user": {
+          "type": "string"
+         },
+         "userHash": {
+          "type": "string"
+         },
+         "platform": {
+          "type": "string"
+         },
+         "locale": {
+          "type": "string"
+         },
+         "version": {
+          "type": "string"
+         },
+         "tags": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         }
+        },
+        "required": [
+         "user"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/stream": {
+   "get": {
+    "summary": "Server-Sent Events: ready, changed, state",
+    "tags": [
+     "Client"
+    ],
+    "responses": {
+     "200": {
+      "description": "text/event-stream"
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "publicKey": []
+     },
+     {
+      "publicKeyQuery": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "user",
+      "in": "query",
+      "required": true,
+      "description": "User ID",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "userHash",
+      "in": "query",
+      "required": false,
+      "description": "Required when the app requires signed users",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ]
+   }
+  },
+  "/v1/push/config": {
+   "get": {
+    "summary": "Push channels this server and app offer",
+    "tags": [
+     "Push"
+    ],
+    "responses": {
+     "200": {
+      "description": "Config",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "webPush": {
+           "type": "object",
+           "properties": {
+            "enabled": {
+             "type": "boolean"
+            },
+            "publicKey": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false
+          },
+          "fcm": {
+           "type": "object",
+           "properties": {
+            "enabled": {
+             "type": "boolean"
+            }
+           },
+           "additionalProperties": false
+          },
+          "telegram": {
+           "type": "object",
+           "properties": {
+            "enabled": {
+             "type": "boolean"
+            },
+            "bot": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "publicKey": []
+     },
+     {
+      "publicKeyQuery": []
+     }
+    ]
+   }
+  },
+  "/v1/push/subscriptions": {
+   "post": {
+    "summary": "Register a browser (Web Push) or app install (FCM)",
+    "tags": [
+     "Push"
+    ],
+    "responses": {
+     "201": {
+      "description": "Saved",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string"
+          },
+          "type": {
+           "type": "string"
+          },
+          "fcmConfigured": {
+           "type": "boolean"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "publicKey": []
+     },
+     {
+      "publicKeyQuery": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "user": {
+          "type": "string"
+         },
+         "userHash": {
+          "type": "string"
+         },
+         "type": {
+          "type": "string",
+          "enum": [
+           "webpush",
+           "fcm"
+          ]
+         },
+         "subscription": {
+          "$ref": "#/components/schemas/WebPushSubscription"
+         },
+         "token": {
+          "type": "string",
+          "description": "FCM registration token"
+         },
+         "platform": {
+          "type": "string"
+         },
+         "locale": {
+          "type": "string"
+         },
+         "version": {
+          "type": "string"
+         },
+         "tags": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "label": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "user",
+         "type"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/push/unsubscribe": {
+   "post": {
+    "summary": "Remove a browser or app install",
+    "tags": [
+     "Push"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "removed": {
+           "type": "boolean"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "publicKey": []
+     },
+     {
+      "publicKeyQuery": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "type": {
+          "type": "string",
+          "enum": [
+           "webpush",
+           "fcm"
+          ]
+         },
+         "endpoint": {
+          "type": "string"
+         },
+         "token": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "type"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/push/opened": {
+   "post": {
+    "summary": "Count the open of a push message",
+    "tags": [
+     "Push"
+    ],
+    "responses": {
+     "204": {
+      "description": "Counted"
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "delivery": {
+          "type": "string",
+          "description": "The delivery token from the push: delivery in Web Push, nc_delivery in FCM data"
+         }
+        },
+        "required": [
+         "delivery"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "description": "No key: the signed delivery token is the proof. Also records a click for the user."
+   }
+  },
+  "/v1/push/open/{token}": {
+   "parameters": [
+    {
+     "name": "token",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    },
+    {
+     "name": "a",
+     "in": "query",
+     "required": false,
+     "description": "Index of the button whose link to open",
+     "schema": {
+      "type": "integer"
+     }
+    }
+   ],
+   "get": {
+    "summary": "Open link: counts the open and forwards to the notification's link",
+    "tags": [
+     "Push"
+    ],
+    "responses": {
+     "302": {
+      "description": "Forward to the link"
+     },
+     "200": {
+      "description": "A page with the notification when it has no web link"
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": []
+   }
+  },
+  "/v1/email/unsubscribe/{token}": {
+   "parameters": [
+    {
+     "name": "token",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "get": {
+    "summary": "Unsubscribe page of an email",
+    "tags": [
+     "Push"
+    ],
+    "responses": {
+     "200": {
+      "description": "A page that asks before removing the address"
+     },
+     "404": {
+      "description": "The link is not valid"
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": []
+   },
+   "post": {
+    "summary": "Remove an address from email",
+    "tags": [
+     "Push"
+    ],
+    "responses": {
+     "200": {
+      "description": "Removed; it is not added again until the user asks"
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [],
+    "description": "No key: the signed token from the email is the proof. Mail programs call it for their own unsubscribe button (RFC 8058)."
+   }
+  },
+  "/v1/push/telegram/link": {
+   "post": {
+    "summary": "One-time t.me link that connects the user's Telegram",
+    "tags": [
+     "Push"
+    ],
+    "responses": {
+     "201": {
+      "description": "Link",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "url": {
+           "type": "string"
+          },
+          "bot": {
+           "type": "string"
+          },
+          "expiresAt": {
+           "type": "string",
+           "format": "date-time"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "publicKey": []
+     },
+     {
+      "publicKeyQuery": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "user": {
+          "type": "string"
+         },
+         "userHash": {
+          "type": "string"
+         },
+         "locale": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "user"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/notifications": {
+   "get": {
+    "summary": "List notifications, newest first",
+    "tags": [
+     "Notifications"
+    ],
+    "responses": {
+     "200": {
+      "description": "Page",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Notification"
+           }
+          },
+          "nextCursor": {
+           "type": "string"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "app",
+      "in": "query",
+      "required": false,
+      "description": "App ID",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "status",
+      "in": "query",
+      "required": false,
+      "description": "all, active, scheduled, draft, expired, archived",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "q",
+      "in": "query",
+      "required": false,
+      "description": "Search",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "1–100",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "nextCursor of the previous page",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "description": "Scope: manage."
+   },
+   "post": {
+    "summary": "Create a notification",
+    "tags": [
+     "Notifications"
+    ],
+    "responses": {
+     "201": {
+      "description": "Created",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Notification"
+        }
+       }
+      }
+     },
+     "200": {
+      "description": "Idempotent replay",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Notification"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NotificationInput"
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "Idempotency-Key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "maxLength": 200
+      }
+     }
+    ],
+    "description": "Scope: publish."
+   }
+  },
+  "/v1/notifications/broadcast": {
+   "post": {
+    "summary": "Create the same notification in several or all apps",
+    "tags": [
+     "Notifications"
+    ],
+    "responses": {
+     "201": {
+      "description": "Created",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "notifications": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Notification"
+           }
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "allOf": [
+         {
+          "$ref": "#/components/schemas/NotificationInput"
+         },
+         {
+          "type": "object",
+          "properties": {
+           "apps": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           },
+           "allApps": {
+            "type": "boolean"
+           }
+          }
+         }
+        ]
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "Idempotency-Key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "maxLength": 200
+      }
+     }
+    ],
+    "description": "Admin token or session only."
+   }
+  },
+  "/v1/notifications/{id}": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "get": {
+    "summary": "Get a notification with stats",
+    "tags": [
+     "Notifications"
+    ],
+    "responses": {
+     "200": {
+      "description": "Notification",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Notification"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "description": "Scope: manage."
+   },
+   "patch": {
+    "summary": "Update some fields",
+    "tags": [
+     "Notifications"
+    ],
+    "responses": {
+     "200": {
+      "description": "Updated",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Notification"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "description": "Any fields of NotificationInput except app"
+       }
+      }
+     }
+    },
+    "description": "Scope: manage."
+   },
+   "delete": {
+    "summary": "Delete a notification and its stats",
+    "tags": [
+     "Notifications"
+    ],
+    "responses": {
+     "204": {
+      "description": "Deleted"
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "description": "Scope: manage."
+   }
+  },
+  "/v1/notifications/{id}/deliveries": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "get": {
+    "summary": "Delivery report: where it was pushed, what arrived, failed and was opened",
+    "tags": [
+     "Notifications"
+    ],
+    "responses": {
+     "200": {
+      "description": "Report",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "notification": {
+           "type": "string"
+          },
+          "push": {
+           "type": "boolean"
+          },
+          "pushedAt": {
+           "type": [
+            "string",
+            "null"
+           ],
+           "format": "date-time"
+          },
+          "summary": {
+           "$ref": "#/components/schemas/DeliveryCounts"
+          },
+          "byKind": {
+           "type": "object",
+           "additionalProperties": {
+            "$ref": "#/components/schemas/DeliveryCounts"
+           }
+          },
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Delivery"
+           }
+          },
+          "nextCursor": {
+           "type": "string"
+          },
+          "pruned": {
+           "type": "boolean",
+           "description": "The per-device log is gone; summary and byKind remain"
+          },
+          "detailsDays": {
+           "type": "integer",
+           "description": "How many days per-device details are kept"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "status",
+      "in": "query",
+      "required": false,
+      "description": "pending, delivered, failed or opened",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "kind",
+      "in": "query",
+      "required": false,
+      "description": "webpush, fcm, telegram, webhook or email",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "user",
+      "in": "query",
+      "required": false,
+      "description": "User ID",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "1–200, default 50",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "nextCursor of the previous page",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "description": "Scope: manage."
+   }
+  },
+  "/v1/users/{user}/notifications": {
+   "parameters": [
+    {
+     "name": "user",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "post": {
+    "summary": "Send to one user: their inbox and, as a push, every device they registered",
+    "tags": [
+     "Users"
+    ],
+    "responses": {
+     "201": {
+      "description": "Created",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Notification"
+        }
+       }
+      }
+     },
+     "200": {
+      "description": "Idempotent replay",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Notification"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NotificationInput"
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "Idempotency-Key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "maxLength": 200
+      }
+     },
+     {
+      "name": "app",
+      "in": "query",
+      "required": false,
+      "description": "App ID, with the admin token",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "description": "Scope: publish. target.users is set to this user; push is true unless the body says \"push\": false."
+   }
+  },
+  "/v1/users/{user}/devices": {
+   "parameters": [
+    {
+     "name": "user",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    },
+    {
+     "name": "app",
+     "in": "query",
+     "required": false,
+     "description": "App ID, with the admin token",
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "get": {
+    "summary": "A user's browsers, app installs, Telegram chats and email address",
+    "tags": [
+     "Users"
+    ],
+    "responses": {
+     "200": {
+      "description": "Devices",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "app": {
+           "type": "string"
+          },
+          "user": {
+           "type": "string"
+          },
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/PushSubscription"
+           }
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "description": "Scope: manage."
+   },
+   "delete": {
+    "summary": "Remove every device of a user",
+    "tags": [
+     "Users"
+    ],
+    "responses": {
+     "200": {
+      "description": "Removed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "removed": {
+           "type": "integer"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "description": "Scope: manage."
+   }
+  },
+  "/v1/users/{user}/properties": {
+   "parameters": [
+    {
+     "name": "user",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    },
+    {
+     "name": "app",
+     "in": "query",
+     "required": false,
+     "description": "App ID, with the admin token",
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "get": {
+    "summary": "The properties of a user",
+    "tags": [
+     "Users"
+    ],
+    "responses": {
+     "200": {
+      "description": "Properties",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UserProps"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "description": "Scope: manage."
+   },
+   "put": {
+    "summary": "Set properties of a user",
+    "tags": [
+     "Users"
+    ],
+    "responses": {
+     "200": {
+      "description": "All properties of the user",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UserProps"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "description": "Text, numbers or booleans by name; null removes one"
+       }
+      }
+     }
+    },
+    "description": "Scope: publish. Properties left out stay."
+   }
+  },
+  "/v1/users/{user}/email": {
+   "parameters": [
+    {
+     "name": "user",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    },
+    {
+     "name": "app",
+     "in": "query",
+     "required": false,
+     "description": "App ID, with the admin token",
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "get": {
+    "summary": "Whether a user has an email address",
+    "tags": [
+     "Users"
+    ],
+    "responses": {
+     "200": {
+      "description": "Address",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UserEmail"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "description": "Scope: manage."
+   },
+   "put": {
+    "summary": "Set the email address of a user",
+    "tags": [
+     "Users"
+    ],
+    "responses": {
+     "200": {
+      "description": "Address",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UserEmail"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "email": {
+          "type": "string",
+          "format": "email"
+         },
+         "locale": {
+          "type": "string",
+          "description": "Language of the emails"
+         },
+         "tags": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "resubscribe": {
+          "type": "boolean",
+          "description": "The user asked for email again after unsubscribing"
+         }
+        },
+        "required": [
+         "email"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "description": "Scope: publish. Only servers can set addresses. A user has one address; a new one replaces it. An address that unsubscribed stays out (subscribed: false) unless resubscribe is true."
+   },
+   "delete": {
+    "summary": "Remove the email address of a user",
+    "tags": [
+     "Users"
+    ],
+    "responses": {
+     "200": {
+      "description": "Removed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "removed": {
+           "type": "integer"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "description": "Scope: publish."
+   }
+  },
+  "/v1/users/{user}/analytics": {
+   "parameters": [
+    {
+     "name": "user",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    },
+    {
+     "name": "app",
+     "in": "query",
+     "required": false,
+     "description": "App ID, with the admin token",
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "delete": {
+    "summary": "Delete a user's page views, events and profile",
+    "tags": [
+     "Users"
+    ],
+    "responses": {
+     "200": {
+      "description": "Removed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "removed": {
+           "type": "integer"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "description": "Scope: manage."
+   }
+  },
+  "/v1/track": {
+   "post": {
+    "summary": "Record events of a user from your server",
+    "tags": [
+     "Analytics"
+    ],
+    "responses": {
+     "202": {
+      "description": "Taken",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "accepted": {
+           "type": "integer"
+          },
+          "notification": {
+           "type": "string",
+           "description": "The notification they were credited to"
+          },
+          "reason": {
+           "type": "string"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "app": {
+          "type": "string",
+          "description": "With the admin token"
+         },
+         "user": {
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         },
+         "props": {
+          "type": "object"
+         },
+         "value": {
+          "type": "number"
+         },
+         "events": {
+          "type": "array",
+          "items": {
+           "$ref": "#/components/schemas/CollectEvent"
+          }
+         }
+        },
+        "required": [
+         "user"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "description": "Scope: publish. Send name (with props and value) or up to 50 events."
+   }
+  },
+  "/v1/notifications/{id}/conversions": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "get": {
+    "summary": "Events credited to a notification",
+    "tags": [
+     "Analytics"
+    ],
+    "responses": {
+     "200": {
+      "description": "Conversions",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "notification": {
+           "type": "string"
+          },
+          "enabled": {
+           "type": "boolean"
+          },
+          "attributionHours": {
+           "type": "integer"
+          },
+          "clicked": {
+           "type": "integer"
+          },
+          "conversions": {
+           "type": "integer"
+          },
+          "amount": {
+           "type": "number"
+          },
+          "rate": {
+           "type": "number"
+          },
+          "events": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "name": {
+              "type": "string"
+             },
+             "count": {
+              "type": "integer"
+             },
+             "amount": {
+              "type": "number"
+             }
+            },
+            "additionalProperties": false
+           }
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "description": "Scope: manage."
+   }
+  },
+  "/v1/notifications/{id}/variants": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "get": {
+    "summary": "Results of a notification's A/B test",
+    "tags": [
+     "Notifications"
+    ],
+    "responses": {
+     "200": {
+      "description": "One entry per content",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "notification": {
+           "type": "string"
+          },
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/VariantResult"
+           }
+          },
+          "leader": {
+           "type": [
+            "integer",
+            "null"
+           ],
+           "description": "The variant that converts best (or is clicked most), once every one was seen by minSeen users"
+          },
+          "minSeen": {
+           "type": "integer"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "description": "Scope: manage."
+   }
+  },
+  "/v1/notifications/{id}/variants/{variant}/pick": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    },
+    {
+     "name": "variant",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "post": {
+    "summary": "End the A/B test with one content for everyone",
+    "tags": [
+     "Notifications"
+    ],
+    "responses": {
+     "200": {
+      "description": "Updated",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Notification"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "description": "Scope: manage. variant 0 keeps the notification's own content."
+   }
+  },
+  "/v1/analytics/retention": {
+   "get": {
+    "summary": "Weekly cohorts: how many new users come back",
+    "tags": [
+     "Analytics"
+    ],
+    "responses": {
+     "200": {
+      "description": "Cohorts, oldest first",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "app": {
+           "type": "string"
+          },
+          "weeks": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Cohort"
+           }
+          },
+          "keptDays": {
+           "type": "integer"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "app",
+      "in": "query",
+      "required": false,
+      "description": "App ID, with the admin token",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "weeks",
+      "in": "query",
+      "required": false,
+      "description": "1–26, default 8",
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "description": "Scope: manage. Known users only."
+   }
+  },
+  "/v1/export": {
+   "get": {
+    "summary": "Download statistics or notifications as CSV",
+    "tags": [
+     "Analytics"
+    ],
+    "responses": {
+     "200": {
+      "description": "A CSV file (UTF-8)",
+      "content": {
+       "text/csv": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "app",
+      "in": "query",
+      "required": false,
+      "description": "App ID, with the admin token",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "what",
+      "in": "query",
+      "required": false,
+      "description": "days (default), notifications, or a list: page, entry, source, medium, campaign, device, browser, os, country, event, conversion",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "days",
+      "in": "query",
+      "required": false,
+      "description": "So many days ending today, default 30",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "from",
+      "in": "query",
+      "required": false,
+      "description": "First day, like 2026-12-01",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "to",
+      "in": "query",
+      "required": false,
+      "description": "Last day",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "description": "Scope: manage."
+   }
+  },
+  "/v1/funnels": {
+   "get": {
+    "summary": "List funnels",
+    "tags": [
+     "Analytics"
+    ],
+    "responses": {
+     "200": {
+      "description": "Funnels",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Funnel"
+           }
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "app",
+      "in": "query",
+      "required": false,
+      "description": "App ID, with the admin token",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "description": "Scope: manage."
+   },
+   "post": {
+    "summary": "Save a funnel",
+    "tags": [
+     "Analytics"
+    ],
+    "responses": {
+     "201": {
+      "description": "Saved",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Funnel"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FunnelInput"
+       }
+      }
+     }
+    },
+    "description": "Scope: manage."
+   }
+  },
+  "/v1/funnels/preview": {
+   "post": {
+    "summary": "Count the steps of a funnel that is not saved",
+    "tags": [
+     "Analytics"
+    ],
+    "responses": {
+     "200": {
+      "description": "Numbers",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FunnelReport"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FunnelInput"
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "days",
+      "in": "query",
+      "required": false,
+      "description": "So many days ending today, default 30",
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "description": "Scope: manage."
+   }
+  },
+  "/v1/funnels/{id}": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "get": {
+    "summary": "A funnel with its numbers",
+    "tags": [
+     "Analytics"
+    ],
+    "responses": {
+     "200": {
+      "description": "Funnel",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FunnelReport"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "days",
+      "in": "query",
+      "required": false,
+      "description": "So many days ending today, default 30",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "from",
+      "in": "query",
+      "required": false,
+      "description": "First day",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "to",
+      "in": "query",
+      "required": false,
+      "description": "Last day",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "description": "Scope: manage."
+   },
+   "patch": {
+    "summary": "Change a funnel",
+    "tags": [
+     "Analytics"
+    ],
+    "responses": {
+     "200": {
+      "description": "Funnel",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Funnel"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FunnelInput"
+       }
+      }
+     }
+    },
+    "description": "Scope: manage."
+   },
+   "delete": {
+    "summary": "Delete a funnel",
+    "tags": [
+     "Analytics"
+    ],
+    "responses": {
+     "204": {
+      "description": "Deleted"
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "description": "Scope: manage."
+   }
+  },
+  "/v1/segments": {
+   "get": {
+    "summary": "List the segments of an app",
+    "tags": [
+     "Segments"
+    ],
+    "responses": {
+     "200": {
+      "description": "Segments",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Segment"
+           }
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "app",
+      "in": "query",
+      "required": false,
+      "description": "App ID, with the admin token",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "count",
+      "in": "query",
+      "required": false,
+      "description": "Set to count each segment's users now",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "description": "Scope: manage."
+   },
+   "post": {
+    "summary": "Save a segment",
+    "tags": [
+     "Segments"
+    ],
+    "responses": {
+     "201": {
+      "description": "Created, with its user count",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Segment"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SegmentInput"
+       }
+      }
+     }
+    },
+    "description": "Scope: manage."
+   }
+  },
+  "/v1/segments/preview": {
+   "post": {
+    "summary": "Count the users of unsaved rules",
+    "tags": [
+     "Segments"
+    ],
+    "responses": {
+     "200": {
+      "description": "Count and a sample",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "users": {
+           "type": "integer"
+          },
+          "sample": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SegmentInput"
+       }
+      }
+     }
+    },
+    "description": "Scope: manage."
+   }
+  },
+  "/v1/segments/{id}": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "get": {
+    "summary": "A segment with its user count",
+    "tags": [
+     "Segments"
+    ],
+    "responses": {
+     "200": {
+      "description": "Segment",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "segment": {
+           "$ref": "#/components/schemas/Segment"
+          },
+          "users": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "users",
+      "in": "query",
+      "required": false,
+      "description": "List up to this many of its users",
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "description": "Scope: manage."
+   },
+   "patch": {
+    "summary": "Change a segment",
+    "tags": [
+     "Segments"
+    ],
+    "responses": {
+     "200": {
+      "description": "Segment",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Segment"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SegmentInput"
+       }
+      }
+     }
+    },
+    "description": "Scope: manage."
+   },
+   "delete": {
+    "summary": "Delete a segment",
+    "tags": [
+     "Segments"
+    ],
+    "responses": {
+     "204": {
+      "description": "Deleted"
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "description": "Scope: manage."
+   }
+  },
+  "/v1/automations": {
+   "get": {
+    "summary": "List the automations of an app",
+    "tags": [
+     "Automations"
+    ],
+    "responses": {
+     "200": {
+      "description": "Automations",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Automation"
+           }
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "app",
+      "in": "query",
+      "required": false,
+      "description": "App ID, with the admin token",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "description": "Scope: manage."
+   },
+   "post": {
+    "summary": "Create an automation",
+    "tags": [
+     "Automations"
+    ],
+    "responses": {
+     "201": {
+      "description": "Created",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Automation"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AutomationInput"
+       }
+      }
+     }
+    },
+    "description": "Scope: manage."
+   }
+  },
+  "/v1/automations/{id}": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "get": {
+    "summary": "An automation",
+    "tags": [
+     "Automations"
+    ],
+    "responses": {
+     "200": {
+      "description": "Automation",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Automation"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "description": "Scope: manage."
+   },
+   "patch": {
+    "summary": "Change an automation",
+    "tags": [
+     "Automations"
+    ],
+    "responses": {
+     "200": {
+      "description": "Automation",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Automation"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AutomationInput"
+       }
+      }
+     }
+    },
+    "description": "Scope: manage. Fields left out keep their value. Turning it off drops its waiting sends."
+   },
+   "delete": {
+    "summary": "Delete an automation",
+    "tags": [
+     "Automations"
+    ],
+    "responses": {
+     "204": {
+      "description": "Deleted"
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "description": "Scope: manage."
+   }
+  },
+  "/v1/analytics": {
+   "get": {
+    "summary": "Site statistics of an app",
+    "tags": [
+     "Analytics"
+    ],
+    "responses": {
+     "200": {
+      "description": "Report",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AnalyticsReport"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "app",
+      "in": "query",
+      "required": false,
+      "description": "App ID, with the admin token",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "days",
+      "in": "query",
+      "required": false,
+      "description": "Last N days, 1 to 400",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "from",
+      "in": "query",
+      "required": false,
+      "description": "First day, YYYY-MM-DD",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "to",
+      "in": "query",
+      "required": false,
+      "description": "Last day, YYYY-MM-DD",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "Rows per list, up to 100",
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "description": "Scope: manage."
+   }
+  },
+  "/v1/notifications/{id}/archive": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "post": {
+    "summary": "Archive",
+    "tags": [
+     "Notifications"
+    ],
+    "responses": {
+     "200": {
+      "description": "Archived",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Notification"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ]
+   }
+  },
+  "/v1/notifications/{id}/unarchive": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "post": {
+    "summary": "Restore from the archive",
+    "tags": [
+     "Notifications"
+    ],
+    "responses": {
+     "200": {
+      "description": "Restored",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Notification"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ]
+   }
+  },
+  "/v1/preview": {
+   "post": {
+    "summary": "Render an unsaved notification as a client would get it",
+    "tags": [
+     "Notifications"
+    ],
+    "responses": {
+     "200": {
+      "description": "Item",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InboxItem"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NotificationInput"
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "locale",
+      "in": "query",
+      "required": false,
+      "description": "Locale to render",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "variant",
+      "in": "query",
+      "required": false,
+      "description": "Which content of an A/B test: 1 is the first variant",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "user",
+      "in": "query",
+      "required": false,
+      "description": "Fill {{placeholders}} with this user's properties",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "description": "Scope: publish."
+   }
+  },
+  "/v1/apps": {
+   "get": {
+    "summary": "List apps",
+    "tags": [
+     "Apps"
+    ],
+    "responses": {
+     "200": {
+      "description": "Apps",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/App"
+           }
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ]
+   },
+   "post": {
+    "summary": "Create an app",
+    "tags": [
+     "Apps"
+    ],
+    "responses": {
+     "201": {
+      "description": "Created, with secretKey",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/App"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AppInput"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/apps/{id}": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "get": {
+    "summary": "Get an app",
+    "tags": [
+     "Apps"
+    ],
+    "responses": {
+     "200": {
+      "description": "App",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/App"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ]
+   },
+   "patch": {
+    "summary": "Update an app",
+    "tags": [
+     "Apps"
+    ],
+    "responses": {
+     "200": {
+      "description": "App",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/App"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AppInput"
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "summary": "Delete an app with everything in it",
+    "tags": [
+     "Apps"
+    ],
+    "responses": {
+     "204": {
+      "description": "Deleted"
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ]
+   }
+  },
+  "/v1/apps/{id}/rotate-secret": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "post": {
+    "summary": "New secret key",
+    "tags": [
+     "Apps"
+    ],
+    "responses": {
+     "200": {
+      "description": "App with secretKey",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/App"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ]
+   }
+  },
+  "/v1/apps/{id}/rotate-public-key": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "post": {
+    "summary": "New public key",
+    "tags": [
+     "Apps"
+    ],
+    "responses": {
+     "200": {
+      "description": "App",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/App"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ]
+   }
+  },
+  "/docs": {
+   "get": {
+    "summary": "This reference as a web page",
+    "tags": [
+     "Server"
+    ],
+    "responses": {
+     "200": {
+      "description": "text/html"
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": []
+   }
+  },
+  "/openapi.json": {
+   "get": {
+    "summary": "This OpenAPI description",
+    "tags": [
+     "Server"
+    ],
+    "responses": {
+     "200": {
+      "description": "application/json"
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": []
+   }
+  },
+  "/llms.txt": {
+   "get": {
+    "summary": "Short guide for AI assistants",
+    "tags": [
+     "Server"
+    ],
+    "responses": {
+     "200": {
+      "description": "text/plain"
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": []
+   }
+  },
+  "/llms-full.txt": {
+   "get": {
+    "summary": "The guide with the whole reference",
+    "tags": [
+     "Server"
+    ],
+    "responses": {
+     "200": {
+      "description": "text/plain"
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": []
+   }
+  },
+  "/v1/apps/{id}/rotate-signing-secret": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "post": {
+    "summary": "New signing secret",
+    "tags": [
+     "Apps"
+    ],
+    "responses": {
+     "200": {
+      "description": "App",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/App"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ]
+   }
+  },
+  "/v1/apps/{id}/keys": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "get": {
+    "summary": "List API keys",
+    "tags": [
+     "Apps"
+    ],
+    "responses": {
+     "200": {
+      "description": "Keys",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/APIKey"
+           }
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ]
+   },
+   "post": {
+    "summary": "Create an API key",
+    "tags": [
+     "Apps"
+    ],
+    "responses": {
+     "201": {
+      "description": "Created; the token is shown once",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "key": {
+           "$ref": "#/components/schemas/APIKey"
+          },
+          "token": {
+           "type": "string"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/KeyInput"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/apps/{id}/keys/{key}": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    },
+    {
+     "name": "key",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "delete": {
+    "summary": "Revoke an API key",
+    "tags": [
+     "Apps"
+    ],
+    "responses": {
+     "200": {
+      "description": "Revoked",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/APIKey"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ]
+   }
+  },
+  "/v1/push/settings": {
+   "get": {
+    "summary": "Push settings",
+    "tags": [
+     "Push administration"
+    ],
+    "responses": {
+     "200": {
+      "description": "Settings",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PushSettings"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ]
+   },
+   "patch": {
+    "summary": "Change the Telegram bot, the mail server or the Web Push contact",
+    "tags": [
+     "Push administration"
+    ],
+    "responses": {
+     "200": {
+      "description": "Settings",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PushSettings"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "telegramBotToken": {
+          "type": "string"
+         },
+         "webPushContact": {
+          "type": "string"
+         },
+         "publicUrl": {
+          "type": "string"
+         },
+         "email": {
+          "$ref": "#/components/schemas/EmailSettingsInput"
+         }
+        },
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "description": "The mail server is tried before it is saved."
+   }
+  },
+  "/v1/push/settings/email/test": {
+   "post": {
+    "summary": "Send a test email through the server's mail server",
+    "tags": [
+     "Push administration"
+    ],
+    "responses": {
+     "200": {
+      "description": "Result",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "result": {
+           "type": "string",
+           "description": "delivered, or what went wrong"
+          },
+          "error": {
+           "type": "string"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "to": {
+          "type": "string",
+          "format": "email"
+         }
+        },
+        "required": [
+         "to"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/apps/{id}/push": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "get": {
+    "summary": "Push setup, counts and subscriptions of an app",
+    "tags": [
+     "Push administration"
+    ],
+    "responses": {
+     "200": {
+      "description": "Push",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "fcm": {
+           "$ref": "#/components/schemas/AppFCM"
+          },
+          "smtp": {
+           "$ref": "#/components/schemas/AppSMTP"
+          },
+          "email": {
+           "$ref": "#/components/schemas/AppEmailStatus"
+          },
+          "counts": {
+           "$ref": "#/components/schemas/PushCounts"
+          },
+          "subscriptions": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/PushSubscription"
+           }
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ]
+   }
+  },
+  "/v1/apps/{id}/push/smtp": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "put": {
+    "summary": "Give the app a mail server of its own",
+    "tags": [
+     "Push administration"
+    ],
+    "responses": {
+     "200": {
+      "description": "App",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/App"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EmailSettingsInput"
+       }
+      }
+     }
+    },
+    "description": "The app's emails go out through it, from its address. It is tried before it is saved. Leave the password out to keep the saved one."
+   },
+   "delete": {
+    "summary": "Remove the app's mail server",
+    "tags": [
+     "Push administration"
+    ],
+    "responses": {
+     "200": {
+      "description": "App",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/App"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "description": "Its emails go through the server's mail server again, when that has one."
+   }
+  },
+  "/v1/apps/{id}/push/smtp/test": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "post": {
+    "summary": "Send a test email the way the app's emails go out",
+    "tags": [
+     "Push administration"
+    ],
+    "responses": {
+     "200": {
+      "description": "Result",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "result": {
+           "type": "string",
+           "description": "delivered, or what went wrong"
+          },
+          "error": {
+           "type": "string"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "to": {
+          "type": "string",
+          "format": "email"
+         }
+        },
+        "required": [
+         "to"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/apps/{id}/push/fcm": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "put": {
+    "summary": "Set the Firebase service account",
+    "tags": [
+     "Push administration"
+    ],
+    "responses": {
+     "200": {
+      "description": "App",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/App"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "credentials": {
+          "description": "Service account JSON, as an object or a string"
+         }
+        },
+        "required": [
+         "credentials"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "summary": "Remove the Firebase service account",
+    "tags": [
+     "Push administration"
+    ],
+    "responses": {
+     "200": {
+      "description": "App",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/App"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ]
+   }
+  },
+  "/v1/apps/{id}/push/owner": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "post": {
+    "summary": "Register your own browser for every push of the app",
+    "tags": [
+     "Push administration"
+    ],
+    "responses": {
+     "201": {
+      "description": "Subscription",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PushSubscription"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "subscription": {
+          "$ref": "#/components/schemas/WebPushSubscription"
+         },
+         "label": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "subscription"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/apps/{id}/push/webhooks": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "post": {
+    "summary": "Add a Discord, Slack or JSON webhook",
+    "tags": [
+     "Push administration"
+    ],
+    "responses": {
+     "201": {
+      "description": "Added; secret only for JSON webhooks, shown once",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "subscription": {
+           "$ref": "#/components/schemas/PushSubscription"
+          },
+          "secret": {
+           "type": "string"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "url": {
+          "type": "string",
+          "format": "uri"
+         },
+         "format": {
+          "type": "string",
+          "enum": [
+           "discord",
+           "slack",
+           "json"
+          ],
+          "description": "Detected from the URL when left out"
+         },
+         "label": {
+          "type": "string"
+         },
+         "locale": {
+          "type": "string"
+         },
+         "allNotifications": {
+          "type": "boolean",
+          "description": "Also notifications that are not pushed"
+         },
+         "targeted": {
+          "type": "boolean",
+          "description": "Also notifications for specific users"
+         }
+        },
+        "required": [
+         "url"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "description": "A test message is sent first; the webhook is only added when it is accepted."
+   }
+  },
+  "/v1/apps/{id}/push/telegram": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "post": {
+    "summary": "Connect a Telegram chat, group or channel to every push of the app",
+    "tags": [
+     "Push administration"
+    ],
+    "responses": {
+     "201": {
+      "description": "Subscription",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PushSubscription"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "chatId": {
+          "type": "string"
+         },
+         "label": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "chatId"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/apps/{id}/push/email": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "post": {
+    "summary": "Add an address of yours that gets every push of the app as email",
+    "tags": [
+     "Push administration"
+    ],
+    "responses": {
+     "201": {
+      "description": "Subscription",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PushSubscription"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "email": {
+          "type": "string",
+          "format": "email"
+         },
+         "label": {
+          "type": "string"
+         },
+         "locale": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "email"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "description": "A first message is sent; the address is only added when the mail server takes it."
+   }
+  },
+  "/v1/apps/{id}/push/subscriptions/{sub}": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    },
+    {
+     "name": "sub",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "delete": {
+    "summary": "Remove a subscription",
+    "tags": [
+     "Push administration"
+    ],
+    "responses": {
+     "204": {
+      "description": "Removed"
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ]
+   }
+  },
+  "/v1/apps/{id}/push/test": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "post": {
+    "summary": "Send a test push now",
+    "tags": [
+     "Push administration"
+    ],
+    "responses": {
+     "200": {
+      "description": "Results",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "results": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "string"
+             },
+             "kind": {
+              "type": "string"
+             },
+             "label": {
+              "type": "string"
+             },
+             "result": {
+              "type": "string"
+             },
+             "error": {
+              "type": "string"
+             }
+            },
+            "additionalProperties": false
+           }
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "subscription": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/overview": {
+   "get": {
+    "summary": "Counts and daily activity",
+    "tags": [
+     "Admin"
+    ],
+    "responses": {
+     "200": {
+      "description": "Overview",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "app",
+      "in": "query",
+      "required": false,
+      "description": "App ID",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "days",
+      "in": "query",
+      "required": false,
+      "description": "Days of activity",
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ]
+   }
+  },
+  "/v1/auth/login": {
+   "post": {
+    "summary": "Sign in to the admin panel",
+    "tags": [
+     "Admin"
+    ],
+    "responses": {
+     "200": {
+      "description": "Signed in",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "authenticated": {
+           "type": "boolean"
+          },
+          "expiresAt": {
+           "type": "string",
+           "format": "date-time"
+          },
+          "user": {
+           "$ref": "#/components/schemas/PanelUser"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "username": {
+          "type": "string",
+          "description": "A member's user name; empty or admin for the owner"
+         },
+         "password": {
+          "type": "string"
+         },
+         "code": {
+          "type": "string",
+          "description": "The code of the authenticator app, or a recovery code, when the two-step sign-in is on"
+         }
+        },
+        "required": [
+         "password"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "description": "401 two_factor_required asks for the code; 401 wrong_code refuses it. Needs the X-Requested-With: NotifyCenter header."
+   }
+  },
+  "/v1/auth/logout": {
+   "post": {
+    "summary": "Sign out",
+    "tags": [
+     "Admin"
+    ],
+    "responses": {
+     "200": {
+      "description": "Signed out",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "authenticated": {
+           "type": "boolean"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": []
+   }
+  },
+  "/v1/auth/session": {
+   "get": {
+    "summary": "Session state",
+    "tags": [
+     "Admin"
+    ],
+    "responses": {
+     "200": {
+      "description": "Session",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "authenticated": {
+           "type": "boolean"
+          },
+          "version": {
+           "type": "string"
+          },
+          "passwordManaged": {
+           "type": "boolean"
+          },
+          "user": {
+           "$ref": "#/components/schemas/PanelUser"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": []
+   }
+  },
+  "/v1/auth/password": {
+   "post": {
+    "summary": "Change your own password",
+    "tags": [
+     "Admin"
+    ],
+    "responses": {
+     "200": {
+      "description": "Changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "current": {
+          "type": "string"
+         },
+         "new": {
+          "type": "string",
+          "minLength": 8
+         }
+        },
+        "required": [
+         "current",
+         "new"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "description": "Panel session only. Your other sessions end."
+   }
+  },
+  "/v1/auth/2fa/setup": {
+   "post": {
+    "summary": "Start setting up the two-step sign-in",
+    "tags": [
+     "Admin"
+    ],
+    "responses": {
+     "200": {
+      "description": "The secret for the authenticator app",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "secret": {
+           "type": "string"
+          },
+          "uri": {
+           "type": "string",
+           "description": "otpauth:// link"
+          },
+          "qr": {
+           "type": "string",
+           "description": "The link as a QR code, in SVG"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "description": "Panel session only. Nothing changes for the sign-in until a code is confirmed with /enable."
+   }
+  },
+  "/v1/auth/2fa/enable": {
+   "post": {
+    "summary": "Turn the two-step sign-in on",
+    "tags": [
+     "Admin"
+    ],
+    "responses": {
+     "200": {
+      "description": "On; the recovery codes are shown once",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "twoFactor": {
+           "type": "boolean"
+          },
+          "recoveryCodes": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "code": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "code"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/auth/2fa/disable": {
+   "post": {
+    "summary": "Turn the two-step sign-in off",
+    "tags": [
+     "Admin"
+    ],
+    "responses": {
+     "200": {
+      "description": "Off",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "twoFactor": {
+           "type": "boolean"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "password": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "password"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/members": {
+   "get": {
+    "summary": "People who use the admin panel",
+    "tags": [
+     "Admin"
+    ],
+    "responses": {
+     "200": {
+      "description": "Members",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Member"
+           }
+          },
+          "owner": {
+           "$ref": "#/components/schemas/PanelUser"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ]
+   },
+   "post": {
+    "summary": "Add a member",
+    "tags": [
+     "Admin"
+    ],
+    "responses": {
+     "201": {
+      "description": "Added",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Member"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "username": {
+          "type": "string",
+          "description": "2 to 32 lowercase letters, digits, dots, dashes or underscores"
+         },
+         "name": {
+          "type": "string"
+         },
+         "role": {
+          "type": "string",
+          "enum": [
+           "admin",
+           "editor",
+           "viewer"
+          ]
+         },
+         "password": {
+          "type": "string",
+          "minLength": 8
+         }
+        },
+        "required": [
+         "username",
+         "role",
+         "password"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "description": "admin: everything. editor: sends and manages notifications, segments and automations, sees statistics. viewer: looks only."
+   }
+  },
+  "/v1/members/{id}": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "patch": {
+    "summary": "Change a member",
+    "tags": [
+     "Admin"
+    ],
+    "responses": {
+     "200": {
+      "description": "Member",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Member"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "role": {
+          "type": "string",
+          "enum": [
+           "admin",
+           "editor",
+           "viewer"
+          ]
+         },
+         "password": {
+          "type": "string",
+          "minLength": 8
+         },
+         "disabled": {
+          "type": "boolean"
+         }
+        },
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "description": "A new password or turning the account off ends the member's sessions. Nobody changes their own role or turns themselves off."
+   },
+   "delete": {
+    "summary": "Remove a member",
+    "tags": [
+     "Admin"
+    ],
+    "responses": {
+     "204": {
+      "description": "Removed, and signed out"
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ]
+   }
+  },
+  "/v1/members/{id}/2fa/reset": {
+   "parameters": [
+    {
+     "name": "id",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "post": {
+    "summary": "Turn a member's two-step sign-in off",
+    "tags": [
+     "Admin"
+    ],
+    "responses": {
+     "200": {
+      "description": "Member",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Member"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "description": "For a member who lost their phone and recovery codes."
+   }
+  },
+  "/v1/audit": {
+   "get": {
+    "summary": "Activity log: what was changed in the panel, by whom",
+    "tags": [
+     "Admin"
+    ],
+    "responses": {
+     "200": {
+      "description": "Entries, newest first",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/AuditEntry"
+           }
+          },
+          "nextCursor": {
+           "type": "string"
+          },
+          "keptDays": {
+           "type": "integer"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "actor",
+      "in": "query",
+      "required": false,
+      "description": "owner, token, or a member's ID",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "app",
+      "in": "query",
+      "required": false,
+      "description": "App ID",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "1–200, default 50",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "nextCursor of the previous page",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "description": "Changes made by panel users and the admin token; what app keys do is not logged."
+   }
+  },
+  "/v1/backup": {
+   "get": {
+    "summary": "Backup settings, the last result and the backups on the server",
+    "tags": [
+     "Admin"
+    ],
+    "responses": {
+     "200": {
+      "description": "Backups",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Backup"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ]
+   },
+   "patch": {
+    "summary": "Change the backup schedule and the storage",
+    "tags": [
+     "Admin"
+    ],
+    "responses": {
+     "200": {
+      "description": "Backups",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Backup"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BackupInput"
+       }
+      }
+     }
+    },
+    "description": "Send only what changes. A storage is tried with a small test file first and is not saved when that fails."
+   }
+  },
+  "/v1/backup/run": {
+   "post": {
+    "summary": "Make a backup now",
+    "tags": [
+     "Admin"
+    ],
+    "responses": {
+     "200": {
+      "description": "Backups, with the new one",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Backup"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "description": "Copies both databases while the server keeps working, and sends the copy to the storage when one is set."
+   }
+  },
+  "/v1/backup/files/{name}": {
+   "parameters": [
+    {
+     "name": "name",
+     "in": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "get": {
+    "summary": "Download a backup",
+    "tags": [
+     "Admin"
+    ],
+    "responses": {
+     "200": {
+      "description": "A .tar.gz archive",
+      "content": {
+       "application/gzip": {
+        "schema": {
+         "type": "string",
+         "format": "binary"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "description": "A backup holds everything, keys and password hashes included. Downloads are written to the activity log."
+   },
+   "delete": {
+    "summary": "Delete a backup from the server",
+    "tags": [
+     "Admin"
+    ],
+    "responses": {
+     "204": {
+      "description": "Deleted"
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "session": []
+     }
+    ],
+    "description": "A copy in the storage stays."
+   }
+  },
+  "/healthz": {
+   "get": {
+    "summary": "Health check",
+    "tags": [
+     "Server"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "version": {
+           "type": "string"
+          },
+          "streams": {
+           "type": "integer"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "security": []
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Error": {
+    "type": "object",
+    "properties": {
+     "error": {
+      "type": "object",
+      "properties": {
+       "code": {
+        "type": "string"
+       },
+       "message": {
+        "type": "string"
+       },
+       "fields": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/FieldError"
+        }
+       }
+      },
+      "required": [
+       "code",
+       "message"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "required": [
+     "error"
+    ],
+    "additionalProperties": false
+   },
+   "FieldError": {
+    "type": "object",
+    "properties": {
+     "field": {
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "field",
+     "message"
+    ],
+    "additionalProperties": false
+   },
+   "Action": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "label": {
+      "type": "string",
+      "maxLength": 60
+     },
+     "url": {
+      "type": "string",
+      "description": "https://…, /path, mailto:, tel: or an app deep link"
+     }
+    },
+    "required": [
+     "label"
+    ],
+    "additionalProperties": false
+   },
+   "Translation": {
+    "type": "object",
+    "properties": {
+     "title": {
+      "type": "string"
+     },
+     "body": {
+      "type": "string"
+     },
+     "actions": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "description": "Button label, in the order of actions"
+      }
+     }
+    },
+    "additionalProperties": false
+   },
+   "Variant": {
+    "type": "object",
+    "properties": {
+     "title": {
+      "type": "string",
+      "maxLength": 200
+     },
+     "body": {
+      "type": "string",
+      "maxLength": 5000
+     },
+     "url": {
+      "type": "string"
+     },
+     "imageUrl": {
+      "type": "string",
+      "format": "uri"
+     },
+     "translations": {
+      "type": "object",
+      "additionalProperties": {
+       "$ref": "#/components/schemas/Translation"
+      },
+      "description": "Title and body per language"
+     }
+    },
+    "additionalProperties": false,
+    "description": "Another content of an A/B test. Empty fields keep the notification's own"
+   },
+   "VariantResult": {
+    "type": "object",
+    "properties": {
+     "variant": {
+      "type": "integer",
+      "description": "0 is the notification's own content"
+     },
+     "name": {
+      "type": "string",
+      "description": "A, B, C or D"
+     },
+     "title": {
+      "type": "string"
+     },
+     "body": {
+      "type": "string"
+     },
+     "url": {
+      "type": "string"
+     },
+     "stats": {
+      "$ref": "#/components/schemas/Stats"
+     },
+     "clickRate": {
+      "type": "number"
+     },
+     "conversions": {
+      "type": "integer"
+     },
+     "amount": {
+      "type": "number"
+     },
+     "conversionRate": {
+      "type": "number"
+     },
+     "events": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string"
+        },
+        "count": {
+         "type": "integer"
+        },
+        "amount": {
+         "type": "number"
+        }
+       },
+       "additionalProperties": false
+      }
+     }
+    },
+    "additionalProperties": false
+   },
+   "Target": {
+    "type": "object",
+    "properties": {
+     "users": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "platforms": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "examples": [
+        "web",
+        "android",
+        "ios"
+       ]
+      }
+     },
+     "locales": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "minVersion": {
+      "type": "string"
+     },
+     "maxVersion": {
+      "type": "string"
+     },
+     "segment": {
+      "type": "string",
+      "description": "Send to a saved segment instead of users"
+     },
+     "segmentUsers": {
+      "type": "integer",
+      "description": "Read only: how many users the segment had"
+     }
+    },
+    "additionalProperties": false,
+    "description": "Empty fields do not restrict."
+   },
+   "Stats": {
+    "type": "object",
+    "properties": {
+     "seen": {
+      "type": "integer"
+     },
+     "read": {
+      "type": "integer"
+     },
+     "clicked": {
+      "type": "integer"
+     },
+     "dismissed": {
+      "type": "integer"
+     },
+     "pushSent": {
+      "type": "integer"
+     },
+     "pushFailed": {
+      "type": "integer"
+     },
+     "pushOpened": {
+      "type": "integer"
+     }
+    },
+    "additionalProperties": false
+   },
+   "DeliveryCounts": {
+    "type": "object",
+    "properties": {
+     "total": {
+      "type": "integer"
+     },
+     "pending": {
+      "type": "integer"
+     },
+     "delivered": {
+      "type": "integer"
+     },
+     "failed": {
+      "type": "integer"
+     },
+     "opened": {
+      "type": "integer"
+     }
+    },
+    "additionalProperties": false
+   },
+   "Delivery": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "integer"
+     },
+     "notification": {
+      "type": "string"
+     },
+     "app": {
+      "type": "string"
+     },
+     "subscription": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "webpush",
+       "fcm",
+       "telegram",
+       "webhook",
+       "email"
+      ]
+     },
+     "user": {
+      "type": "string"
+     },
+     "owner": {
+      "type": "boolean"
+     },
+     "label": {
+      "type": "string"
+     },
+     "platform": {
+      "type": "string"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "pending",
+       "delivered",
+       "failed"
+      ]
+     },
+     "attempts": {
+      "type": "integer"
+     },
+     "error": {
+      "type": "string"
+     },
+     "createdAt": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "deliveredAt": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "openedAt": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     }
+    },
+    "additionalProperties": false
+   },
+   "Appearance": {
+    "type": "object",
+    "properties": {
+     "position": {
+      "type": "string",
+      "enum": [
+       "top-start",
+       "top-center",
+       "top-end",
+       "bottom-start",
+       "bottom-center",
+       "bottom-end",
+       "top",
+       "bottom",
+       "center"
+      ],
+      "description": "Toasts: top-/bottom- with start, center or end. Banners: top or bottom. Modals: center, top or bottom"
+     },
+     "size": {
+      "type": "string",
+      "enum": [
+       "small",
+       "medium",
+       "large"
+      ]
+     },
+     "duration": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "minimum": 0,
+      "maximum": 3600,
+      "description": "Seconds before it closes by itself; 0 keeps it until closed"
+     },
+     "delay": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "minimum": 0,
+      "maximum": 3600,
+      "description": "Seconds to wait before showing it"
+     }
+    },
+    "additionalProperties": false,
+    "description": "Display settings of a toast, banner or modal. Unset fields use the app's defaults."
+   },
+   "AppAppearance": {
+    "type": "object",
+    "properties": {
+     "toast": {
+      "$ref": "#/components/schemas/Appearance"
+     },
+     "banner": {
+      "$ref": "#/components/schemas/Appearance"
+     },
+     "modal": {
+      "$ref": "#/components/schemas/Appearance"
+     }
+    },
+    "additionalProperties": false,
+    "description": "Default display settings per display type."
+   },
+   "CollectEvent": {
+    "type": "object",
+    "properties": {
+     "type": {
+      "type": "string",
+      "enum": [
+       "pageview",
+       "event"
+      ]
+     },
+     "name": {
+      "type": "string",
+      "maxLength": 80,
+      "description": "Event name"
+     },
+     "url": {
+      "type": "string",
+      "description": "The page; only its path and utm_source, utm_medium, utm_campaign and ref are kept"
+     },
+     "path": {
+      "type": "string",
+      "description": "For apps: a screen, like /settings, instead of url"
+     },
+     "referrer": {
+      "type": "string"
+     },
+     "props": {
+      "type": "object",
+      "description": "Up to 2 KB"
+     },
+     "value": {
+      "type": "number",
+      "description": "An amount, such as revenue"
+     }
+    },
+    "required": [
+     "type"
+    ],
+    "additionalProperties": false
+   },
+   "AnalyticsTotals": {
+    "type": "object",
+    "properties": {
+     "visitors": {
+      "type": "integer"
+     },
+     "pageviews": {
+      "type": "integer"
+     },
+     "sessions": {
+      "type": "integer"
+     },
+     "events": {
+      "type": "integer"
+     },
+     "bounceRate": {
+      "type": "number"
+     },
+     "pagesPerSession": {
+      "type": "number"
+     }
+    },
+    "additionalProperties": false
+   },
+   "AnalyticsRow": {
+    "type": "object",
+    "properties": {
+     "value": {
+      "type": "string"
+     },
+     "hits": {
+      "type": "integer"
+     },
+     "sessions": {
+      "type": "integer"
+     },
+     "amount": {
+      "type": "number"
+     }
+    },
+    "additionalProperties": false
+   },
+   "AnalyticsReport": {
+    "type": "object",
+    "properties": {
+     "app": {
+      "type": "string"
+     },
+     "from": {
+      "type": "string"
+     },
+     "to": {
+      "type": "string"
+     },
+     "totals": {
+      "$ref": "#/components/schemas/AnalyticsTotals"
+     },
+     "previous": {
+      "$ref": "#/components/schemas/AnalyticsTotals"
+     },
+     "days": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "day": {
+         "type": "string"
+        },
+        "visitors": {
+         "type": "integer"
+        },
+        "pageviews": {
+         "type": "integer"
+        },
+        "sessions": {
+         "type": "integer"
+        },
+        "events": {
+         "type": "integer"
+        }
+       },
+       "additionalProperties": false
+      }
+     },
+     "lists": {
+      "type": "object",
+      "description": "page, entry, source, medium, campaign, device, browser, os, country, event and conversion (by notification ID)",
+      "additionalProperties": {
+       "type": "array",
+       "items": {
+        "$ref": "#/components/schemas/AnalyticsRow"
+       }
+      }
+     },
+     "current": {
+      "type": "integer",
+      "description": "Visitors in the last five minutes"
+     },
+     "users": {
+      "type": "object",
+      "properties": {
+       "active": {
+        "type": "integer"
+       },
+       "new": {
+        "type": "integer"
+       },
+       "total": {
+        "type": "integer"
+       }
+      },
+      "additionalProperties": false
+     },
+     "titles": {
+      "type": "object",
+      "description": "Titles of the notifications in lists.conversion",
+      "additionalProperties": {
+       "type": "string"
+      }
+     }
+    },
+    "additionalProperties": false
+   },
+   "Condition": {
+    "type": "object",
+    "properties": {
+     "type": {
+      "type": "string",
+      "enum": [
+       "active",
+       "inactive",
+       "new",
+       "visited",
+       "notVisited",
+       "did",
+       "didNot",
+       "prop"
+      ]
+     },
+     "days": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 400,
+      "description": "Not for prop"
+     },
+     "path": {
+      "type": "string",
+      "description": "For visited and notVisited"
+     },
+     "match": {
+      "type": "string",
+      "enum": [
+       "exact",
+       "prefix"
+      ]
+     },
+     "event": {
+      "type": "string",
+      "description": "For did and didNot"
+     },
+     "min": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "For did: at least this many times"
+     },
+     "key": {
+      "type": "string",
+      "description": "For prop: the user property"
+     },
+     "op": {
+      "type": "string",
+      "enum": [
+       "is",
+       "isNot",
+       "contains",
+       "gt",
+       "lt",
+       "exists",
+       "notExists"
+      ],
+      "default": "is"
+     },
+     "value": {
+      "type": "string",
+      "description": "For prop: what it is compared with"
+     }
+    },
+    "required": [
+     "type"
+    ],
+    "additionalProperties": false
+   },
+   "UserProps": {
+    "type": "object",
+    "properties": {
+     "user": {
+      "type": "string"
+     },
+     "props": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "string"
+      },
+      "description": "Every property of the user, as text"
+     }
+    },
+    "additionalProperties": false
+   },
+   "SegmentRules": {
+    "type": "object",
+    "properties": {
+     "match": {
+      "type": "string",
+      "enum": [
+       "all",
+       "any"
+      ],
+      "default": "all"
+     },
+     "conditions": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Condition"
+      },
+      "minItems": 1,
+      "maxItems": 10
+     }
+    },
+    "required": [
+     "conditions"
+    ],
+    "additionalProperties": false
+   },
+   "FunnelStep": {
+    "type": "object",
+    "properties": {
+     "type": {
+      "type": "string",
+      "enum": [
+       "page",
+       "event"
+      ]
+     },
+     "path": {
+      "type": "string",
+      "description": "For page: a path starting with /"
+     },
+     "match": {
+      "type": "string",
+      "enum": [
+       "exact",
+       "prefix"
+      ],
+      "description": "prefix also counts the pages under the path"
+     },
+     "event": {
+      "type": "string",
+      "description": "For event: its name"
+     }
+    },
+    "required": [
+     "type"
+    ],
+    "additionalProperties": false
+   },
+   "Funnel": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "app": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "steps": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/FunnelStep"
+      }
+     },
+     "createdAt": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+     }
+    },
+    "additionalProperties": false
+   },
+   "FunnelInput": {
+    "type": "object",
+    "properties": {
+     "app": {
+      "type": "string",
+      "description": "With the admin token"
+     },
+     "name": {
+      "type": "string",
+      "maxLength": 80
+     },
+     "steps": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/FunnelStep"
+      },
+      "minItems": 2,
+      "maxItems": 6
+     }
+    },
+    "additionalProperties": false
+   },
+   "FunnelResult": {
+    "type": "object",
+    "properties": {
+     "from": {
+      "type": "string"
+     },
+     "to": {
+      "type": "string"
+     },
+     "visitors": {
+      "type": "array",
+      "items": {
+       "type": "integer"
+      },
+      "description": "How many visitors took each step, after the one before"
+     },
+     "truncated": {
+      "type": "boolean",
+      "description": "There were too many visitors to follow them all"
+     }
+    },
+    "additionalProperties": false
+   },
+   "FunnelReport": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "app": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "steps": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/FunnelStep"
+      }
+     },
+     "createdAt": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "result": {
+      "$ref": "#/components/schemas/FunnelResult"
+     },
+     "keptDays": {
+      "type": "integer",
+      "description": "Raw page views and events are kept this long"
+     }
+    },
+    "additionalProperties": false
+   },
+   "Cohort": {
+    "type": "object",
+    "properties": {
+     "start": {
+      "type": "string",
+      "description": "First day of the week"
+     },
+     "users": {
+      "type": "integer",
+      "description": "Users first seen that week"
+     },
+     "returned": {
+      "type": "array",
+      "items": {
+       "type": "integer"
+      },
+      "description": "How many of them were seen in that week, the week after, and so on"
+     }
+    },
+    "additionalProperties": false
+   },
+   "Segment": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "app": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "rules": {
+      "$ref": "#/components/schemas/SegmentRules"
+     },
+     "createdAt": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "users": {
+      "type": "integer",
+      "description": "When counted"
+     }
+    },
+    "additionalProperties": false
+   },
+   "SegmentInput": {
+    "type": "object",
+    "properties": {
+     "app": {
+      "type": "string",
+      "description": "With the admin token"
+     },
+     "name": {
+      "type": "string",
+      "maxLength": 80
+     },
+     "rules": {
+      "$ref": "#/components/schemas/SegmentRules"
+     }
+    },
+    "additionalProperties": false
+   },
+   "Trigger": {
+    "type": "object",
+    "properties": {
+     "type": {
+      "type": "string",
+      "enum": [
+       "event",
+       "pageview",
+       "inactive"
+      ]
+     },
+     "event": {
+      "type": "string"
+     },
+     "path": {
+      "type": "string"
+     },
+     "match": {
+      "type": "string",
+      "enum": [
+       "exact",
+       "prefix"
+      ]
+     },
+     "days": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 365,
+      "description": "For inactive"
+     }
+    },
+    "required": [
+     "type"
+    ],
+    "additionalProperties": false
+   },
+   "AutomationStep": {
+    "type": "object",
+    "properties": {
+     "delayMinutes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 43200,
+      "description": "After the notification before it was sent"
+     },
+     "notification": {
+      "$ref": "#/components/schemas/NotificationInput"
+     }
+    },
+    "required": [
+     "delayMinutes",
+     "notification"
+    ],
+    "additionalProperties": false
+   },
+   "Automation": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "app": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "enabled": {
+      "type": "boolean"
+     },
+     "trigger": {
+      "$ref": "#/components/schemas/Trigger"
+     },
+     "delayMinutes": {
+      "type": "integer"
+     },
+     "unless": {
+      "type": "string"
+     },
+     "cooldownDays": {
+      "type": "integer"
+     },
+     "notification": {
+      "$ref": "#/components/schemas/NotificationInput"
+     },
+     "steps": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/AutomationStep"
+      }
+     },
+     "sent": {
+      "type": "integer"
+     },
+     "pending": {
+      "type": "integer"
+     },
+     "lastSentAt": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "createdAt": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+     }
+    },
+    "additionalProperties": false
+   },
+   "AutomationInput": {
+    "type": "object",
+    "properties": {
+     "app": {
+      "type": "string",
+      "description": "With the admin token"
+     },
+     "name": {
+      "type": "string",
+      "maxLength": 80
+     },
+     "enabled": {
+      "type": "boolean"
+     },
+     "trigger": {
+      "$ref": "#/components/schemas/Trigger"
+     },
+     "delayMinutes": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 43200
+     },
+     "unless": {
+      "type": "string",
+      "description": "Do not send if the user does this event meanwhile"
+     },
+     "cooldownDays": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 365,
+      "default": 7
+     },
+     "notification": {
+      "$ref": "#/components/schemas/NotificationInput"
+     },
+     "steps": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/AutomationStep"
+      },
+      "maxItems": 5,
+      "description": "Follow-ups, sent one after another to the users who got the one before"
+     }
+    },
+    "additionalProperties": false
+   },
+   "AppAnalytics": {
+    "type": "object",
+    "properties": {
+     "enabled": {
+      "type": "boolean"
+     },
+     "attributionHours": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 720
+     }
+    },
+    "additionalProperties": false
+   },
+   "AppDelivery": {
+    "type": "object",
+    "properties": {
+     "quietStart": {
+      "type": "string",
+      "description": "Start of the daily quiet hours, like 22:00"
+     },
+     "quietEnd": {
+      "type": "string",
+      "description": "Their end, like 08:00"
+     },
+     "timeZone": {
+      "type": "string",
+      "description": "IANA name such as Europe/Stockholm; empty is UTC"
+     },
+     "maxPerDay": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000,
+      "description": "Pushes, and automatic notifications, per user in 24 hours; 0 is no cap"
+     },
+     "email": {
+      "type": "string",
+      "enum": [
+       "fallback",
+       "always",
+       "off"
+      ],
+      "default": "fallback",
+      "description": "Who gets pushed notifications as email: users without a device or chat for it, every user with an address, or nobody"
+     }
+    },
+    "additionalProperties": false
+   },
+   "NotificationInput": {
+    "type": "object",
+    "properties": {
+     "app": {
+      "type": "string",
+      "description": "App ID. Required with the admin token or a session"
+     },
+     "display": {
+      "type": "string",
+      "enum": [
+       "inbox",
+       "toast",
+       "banner",
+       "modal"
+      ],
+      "default": "inbox"
+     },
+     "level": {
+      "type": "string",
+      "enum": [
+       "info",
+       "success",
+       "warning",
+       "error"
+      ],
+      "default": "info"
+     },
+     "title": {
+      "type": "string",
+      "maxLength": 200
+     },
+     "body": {
+      "type": "string",
+      "maxLength": 5000
+     },
+     "format": {
+      "type": "string",
+      "enum": [
+       "text",
+       "markdown"
+      ],
+      "default": "text"
+     },
+     "translations": {
+      "type": "object",
+      "additionalProperties": {
+       "$ref": "#/components/schemas/Translation"
+      }
+     },
+     "imageUrl": {
+      "type": "string",
+      "format": "uri"
+     },
+     "url": {
+      "type": "string",
+      "description": "Opened when the notification is clicked"
+     },
+     "actions": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Action"
+      },
+      "maxItems": 3
+     },
+     "data": {
+      "type": "object",
+      "description": "Your JSON, up to 8 KB"
+     },
+     "priority": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+     },
+     "dismissible": {
+      "type": "boolean"
+     },
+     "inbox": {
+      "type": "boolean"
+     },
+     "appearance": {
+      "$ref": "#/components/schemas/Appearance"
+     },
+     "variants": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Variant"
+      },
+      "maxItems": 3,
+      "description": "Makes it an A/B test: each user gets the notification's own content or one of these"
+     },
+     "push": {
+      "type": "boolean",
+      "description": "Also send as a push notification when it starts"
+     },
+     "urgent": {
+      "type": "boolean",
+      "description": "The push ignores the app's quiet hours and daily cap"
+     },
+     "target": {
+      "$ref": "#/components/schemas/Target"
+     },
+     "startsAt": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "endsAt": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "ttl": {
+      "type": "integer",
+      "description": "Seconds; sets endsAt = startsAt + ttl"
+     },
+     "draft": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "title"
+    ],
+    "additionalProperties": false
+   },
+   "Notification": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "app": {
+      "type": "string"
+     },
+     "display": {
+      "type": "string"
+     },
+     "level": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "body": {
+      "type": "string"
+     },
+     "format": {
+      "type": "string"
+     },
+     "translations": {
+      "type": "object",
+      "additionalProperties": {
+       "$ref": "#/components/schemas/Translation"
+      }
+     },
+     "imageUrl": {
+      "type": "string"
+     },
+     "url": {
+      "type": "string"
+     },
+     "actions": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Action"
+      }
+     },
+     "data": {
+      "type": "object"
+     },
+     "priority": {
+      "type": "integer"
+     },
+     "dismissible": {
+      "type": "boolean"
+     },
+     "inbox": {
+      "type": "boolean"
+     },
+     "appearance": {
+      "$ref": "#/components/schemas/Appearance"
+     },
+     "variants": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Variant"
+      }
+     },
+     "push": {
+      "type": "boolean"
+     },
+     "urgent": {
+      "type": "boolean"
+     },
+     "pushedAt": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "target": {
+      "$ref": "#/components/schemas/Target"
+     },
+     "startsAt": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "endsAt": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "automation": {
+      "type": "string",
+      "description": "The automation that sent it"
+     },
+     "draft": {
+      "type": "boolean"
+     },
+     "archivedAt": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "createdAt": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "draft",
+       "scheduled",
+       "active",
+       "expired",
+       "archived"
+      ]
+     },
+     "stats": {
+      "$ref": "#/components/schemas/Stats"
+     }
+    }
+   },
+   "InboxItem": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "display": {
+      "type": "string"
+     },
+     "level": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "html": {
+      "type": "string",
+      "description": "Safe HTML"
+     },
+     "text": {
+      "type": "string"
+     },
+     "locale": {
+      "type": "string"
+     },
+     "dir": {
+      "type": "string",
+      "enum": [
+       "ltr",
+       "rtl"
+      ]
+     },
+     "imageUrl": {
+      "type": "string"
+     },
+     "url": {
+      "type": "string"
+     },
+     "actions": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Action"
+      }
+     },
+     "data": {
+      "type": "object"
+     },
+     "priority": {
+      "type": "integer"
+     },
+     "dismissible": {
+      "type": "boolean"
+     },
+     "inbox": {
+      "type": "boolean"
+     },
+     "appearance": {
+      "$ref": "#/components/schemas/Appearance",
+      "description": "The notification's settings over the app's defaults; absent when none are set"
+     },
+     "createdAt": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "endsAt": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "state": {
+      "type": "object",
+      "properties": {
+       "seen": {
+        "type": "boolean"
+       },
+       "read": {
+        "type": "boolean"
+       },
+       "clicked": {
+        "type": "boolean"
+       },
+       "dismissed": {
+        "type": "boolean"
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   },
+   "Inbox": {
+    "type": "object",
+    "properties": {
+     "items": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/InboxItem"
+      }
+     },
+     "unread": {
+      "type": "integer"
+     },
+     "pollAfter": {
+      "type": "integer"
+     }
+    },
+    "additionalProperties": false
+   },
+   "App": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "publicKey": {
+      "type": "string"
+     },
+     "secretHint": {
+      "type": "string"
+     },
+     "allowedOrigins": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "requireSignedUsers": {
+      "type": "boolean"
+     },
+     "signingSecret": {
+      "type": "string"
+     },
+     "fcm": {
+      "$ref": "#/components/schemas/AppFCM"
+     },
+     "smtp": {
+      "$ref": "#/components/schemas/AppSMTP"
+     },
+     "appearance": {
+      "$ref": "#/components/schemas/AppAppearance"
+     },
+     "analytics": {
+      "$ref": "#/components/schemas/AppAnalytics"
+     },
+     "delivery": {
+      "$ref": "#/components/schemas/AppDelivery"
+     },
+     "createdAt": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "counts": {
+      "type": "object",
+      "properties": {
+       "active": {
+        "type": "integer"
+       },
+       "scheduled": {
+        "type": "integer"
+       },
+       "draft": {
+        "type": "integer"
+       },
+       "total": {
+        "type": "integer"
+       }
+      }
+     },
+     "secretKey": {
+      "type": "string",
+      "description": "Only when created or rotated"
+     }
+    }
+   },
+   "AppFCM": {
+    "type": "object",
+    "properties": {
+     "configured": {
+      "type": "boolean"
+     },
+     "projectId": {
+      "type": "string"
+     },
+     "clientEmail": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "AppInput": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+     },
+     "name": {
+      "type": "string"
+     },
+     "allowedOrigins": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "requireSignedUsers": {
+      "type": "boolean",
+      "default": true,
+      "description": "Clients must send userHash with user IDs. On by default for new apps."
+     },
+     "appearance": {
+      "$ref": "#/components/schemas/AppAppearance",
+      "description": "Replaces all display defaults; {} clears them"
+     },
+     "analytics": {
+      "$ref": "#/components/schemas/AppAnalytics"
+     },
+     "delivery": {
+      "$ref": "#/components/schemas/AppDelivery",
+      "description": "Replaces the quiet hours and the daily cap"
+     }
+    },
+    "additionalProperties": false
+   },
+   "PanelUser": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "owner, or a member's ID"
+     },
+     "username": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "role": {
+      "type": "string",
+      "enum": [
+       "owner",
+       "admin",
+       "editor",
+       "viewer"
+      ]
+     },
+     "twoFactor": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   },
+   "Member": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "username": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "role": {
+      "type": "string",
+      "enum": [
+       "admin",
+       "editor",
+       "viewer"
+      ]
+     },
+     "twoFactor": {
+      "type": "boolean"
+     },
+     "disabled": {
+      "type": "boolean"
+     },
+     "createdAt": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "lastLoginAt": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     }
+    },
+    "additionalProperties": false
+   },
+   "AuditEntry": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "integer"
+     },
+     "at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "actor": {
+      "type": "string",
+      "description": "owner, token, or a member's ID"
+     },
+     "name": {
+      "type": "string",
+      "description": "Who it was, as shown"
+     },
+     "action": {
+      "type": "string",
+      "description": "Like notification.create or app.update"
+     },
+     "app": {
+      "type": "string"
+     },
+     "target": {
+      "type": "string"
+     },
+     "detail": {
+      "type": "string"
+     },
+     "ip": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "BackupStorage": {
+    "type": "object",
+    "properties": {
+     "endpoint": {
+      "type": "string",
+      "description": "Address of the storage service; empty for Amazon S3"
+     },
+     "region": {
+      "type": "string",
+      "description": "us-east-1 when left out"
+     },
+     "bucket": {
+      "type": "string"
+     },
+     "prefix": {
+      "type": "string",
+      "description": "Folder inside the bucket"
+     },
+     "accessKey": {
+      "type": "string"
+     },
+     "hasSecret": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false,
+    "description": "S3-compatible storage that gets a copy of every backup."
+   },
+   "BackupFile": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "examples": [
+       "notifycenter-20261207-030000.tar.gz"
+      ]
+     },
+     "size": {
+      "type": "integer",
+      "description": "Bytes"
+     },
+     "createdAt": {
+      "type": "string",
+      "format": "date-time"
+     }
+    },
+    "additionalProperties": false
+   },
+   "Backup": {
+    "type": "object",
+    "properties": {
+     "settings": {
+      "type": "object",
+      "properties": {
+       "enabled": {
+        "type": "boolean"
+       },
+       "everyHours": {
+        "type": "integer"
+       },
+       "keep": {
+        "type": "integer"
+       },
+       "s3": {
+        "$ref": "#/components/schemas/BackupStorage"
+       }
+      },
+      "additionalProperties": false
+     },
+     "status": {
+      "type": "object",
+      "properties": {
+       "at": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "format": "date-time"
+       },
+       "ok": {
+        "type": "boolean"
+       },
+       "error": {
+        "type": "string"
+       },
+       "file": {
+        "type": "string"
+       },
+       "size": {
+        "type": "integer"
+       },
+       "remote": {
+        "type": "string",
+        "description": "ok when the copy reached the storage, the problem when it did not, empty without storage"
+       }
+      },
+      "additionalProperties": false,
+      "description": "How the last backup went"
+     },
+     "items": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/BackupFile"
+      },
+      "description": "Backups on the server, newest first"
+     },
+     "dir": {
+      "type": "string",
+      "description": "The folder they are in"
+     }
+    },
+    "additionalProperties": false
+   },
+   "BackupInput": {
+    "type": "object",
+    "properties": {
+     "enabled": {
+      "type": "boolean",
+      "description": "Make backups on a schedule"
+     },
+     "everyHours": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 720
+     },
+     "keep": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 365,
+      "description": "How many backups stay, on the server and in the storage"
+     },
+     "s3": {
+      "type": "object",
+      "properties": {
+       "endpoint": {
+        "type": "string"
+       },
+       "region": {
+        "type": "string"
+       },
+       "bucket": {
+        "type": "string",
+        "description": "Empty turns the storage off"
+       },
+       "prefix": {
+        "type": "string"
+       },
+       "accessKey": {
+        "type": "string"
+       },
+       "secretKey": {
+        "type": "string",
+        "description": "Leave out to keep the saved one"
+       }
+      },
+      "additionalProperties": false
+     }
+    },
+    "additionalProperties": false
+   },
+   "APIKey": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "app": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "hint": {
+      "type": "string"
+     },
+     "scopes": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "publish",
+        "manage"
+       ]
+      }
+     },
+     "createdAt": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "expiresAt": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "lastUsedAt": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "revokedAt": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     }
+    },
+    "additionalProperties": false
+   },
+   "KeyInput": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 80
+     },
+     "scopes": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "publish",
+        "manage"
+       ]
+      }
+     },
+     "expiresInDays": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3650
+     }
+    },
+    "required": [
+     "name",
+     "scopes"
+    ],
+    "additionalProperties": false
+   },
+   "WebPushSubscription": {
+    "type": "object",
+    "properties": {
+     "endpoint": {
+      "type": "string",
+      "format": "uri"
+     },
+     "expirationTime": {
+      "description": "As the browser gives it, usually null; accepted and not used"
+     },
+     "keys": {
+      "type": "object",
+      "properties": {
+       "p256dh": {
+        "type": "string"
+       },
+       "auth": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "p256dh",
+       "auth"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "required": [
+     "endpoint",
+     "keys"
+    ],
+    "additionalProperties": false,
+    "description": "What PushSubscription.toJSON() gives in the browser"
+   },
+   "PushSubscription": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "app": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "webpush",
+       "fcm",
+       "telegram",
+       "webhook",
+       "email"
+      ]
+     },
+     "user": {
+      "type": "string"
+     },
+     "owner": {
+      "type": "boolean"
+     },
+     "platform": {
+      "type": "string",
+      "description": "Device platform, or the format of a webhook"
+     },
+     "locale": {
+      "type": "string"
+     },
+     "version": {
+      "type": "string"
+     },
+     "tags": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "label": {
+      "type": "string"
+     },
+     "createdAt": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "lastSuccessAt": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "failures": {
+      "type": "integer"
+     },
+     "lastError": {
+      "type": "string"
+     },
+     "allNotifications": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   },
+   "PushCounts": {
+    "type": "object",
+    "properties": {
+     "webpush": {
+      "type": "integer"
+     },
+     "fcm": {
+      "type": "integer"
+     },
+     "telegram": {
+      "type": "integer"
+     },
+     "webhook": {
+      "type": "integer"
+     },
+     "email": {
+      "type": "integer"
+     },
+     "owner": {
+      "type": "integer"
+     },
+     "users": {
+      "type": "integer"
+     },
+     "pending": {
+      "type": "integer"
+     }
+    },
+    "additionalProperties": false
+   },
+   "EmailSettings": {
+    "type": "object",
+    "properties": {
+     "configured": {
+      "type": "boolean"
+     },
+     "managed": {
+      "type": "boolean",
+      "description": "Set with NC_SMTP_HOST on the server"
+     },
+     "host": {
+      "type": "string"
+     },
+     "port": {
+      "type": "integer"
+     },
+     "security": {
+      "type": "string",
+      "enum": [
+       "",
+       "tls",
+       "starttls",
+       "none"
+      ]
+     },
+     "username": {
+      "type": "string"
+     },
+     "hasPassword": {
+      "type": "boolean"
+     },
+     "from": {
+      "type": "string"
+     },
+     "fromName": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "AppSMTP": {
+    "type": "object",
+    "properties": {
+     "configured": {
+      "type": "boolean"
+     },
+     "host": {
+      "type": "string"
+     },
+     "port": {
+      "type": "integer"
+     },
+     "security": {
+      "type": "string",
+      "enum": [
+       "",
+       "tls",
+       "starttls",
+       "none"
+      ]
+     },
+     "username": {
+      "type": "string"
+     },
+     "hasPassword": {
+      "type": "boolean"
+     },
+     "from": {
+      "type": "string"
+     },
+     "fromName": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false,
+    "description": "The app's own mail server. Without one its emails go through the server's."
+   },
+   "AppEmailStatus": {
+    "type": "object",
+    "properties": {
+     "configured": {
+      "type": "boolean"
+     },
+     "source": {
+      "type": "string",
+      "enum": [
+       "app",
+       "server",
+       ""
+      ],
+      "description": "Whose mail server the app's emails go through; empty with none"
+     },
+     "from": {
+      "type": "string"
+     },
+     "fromName": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "EmailSettingsInput": {
+    "type": "object",
+    "properties": {
+     "host": {
+      "type": "string",
+      "description": "Mail server; empty removes it"
+     },
+     "port": {
+      "type": "integer",
+      "description": "587, or 465 with tls, when left out"
+     },
+     "security": {
+      "type": "string",
+      "enum": [
+       "",
+       "tls",
+       "starttls",
+       "none"
+      ],
+      "description": "Empty: TLS on port 465, STARTTLS elsewhere when offered"
+     },
+     "username": {
+      "type": "string"
+     },
+     "password": {
+      "type": "string",
+      "description": "Left out: the saved one stays"
+     },
+     "from": {
+      "type": "string",
+      "description": "Address emails are sent from"
+     },
+     "fromName": {
+      "type": "string",
+      "description": "Sender name; the app's name when empty"
+     }
+    },
+    "additionalProperties": false
+   },
+   "UserEmail": {
+    "type": "object",
+    "properties": {
+     "user": {
+      "type": "string"
+     },
+     "email": {
+      "type": "string",
+      "description": "The address with most of it hidden, like a…e@example.com; empty when there is none"
+     },
+     "subscribed": {
+      "type": "boolean"
+     },
+     "reason": {
+      "type": "string",
+      "description": "unsubscribed, when the address asked for no more email"
+     }
+    },
+    "additionalProperties": false
+   },
+   "PushSettings": {
+    "type": "object",
+    "properties": {
+     "webPush": {
+      "type": "object",
+      "properties": {
+       "publicKey": {
+        "type": "string"
+       },
+       "contact": {
+        "type": "string"
+       },
+       "managed": {
+        "type": "boolean"
+       }
+      },
+      "additionalProperties": false
+     },
+     "publicUrl": {
+      "type": "object",
+      "properties": {
+       "value": {
+        "type": "string"
+       },
+       "managed": {
+        "type": "boolean"
+       }
+      },
+      "additionalProperties": false
+     },
+     "telegram": {
+      "type": "object",
+      "properties": {
+       "configured": {
+        "type": "boolean"
+       },
+       "managed": {
+        "type": "boolean"
+       },
+       "running": {
+        "type": "boolean"
+       },
+       "bot": {
+        "type": "string"
+       },
+       "error": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     },
+     "email": {
+      "$ref": "#/components/schemas/EmailSettings"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  "securitySchemes": {
+   "publicKey": {
+    "type": "apiKey",
+    "in": "header",
+    "name": "X-App-Key",
+    "description": "The app's public key (pk_…)"
+   },
+   "publicKeyQuery": {
+    "type": "apiKey",
+    "in": "query",
+    "name": "key"
+   },
+   "bearer": {
+    "type": "http",
+    "scheme": "bearer",
+    "description": "App secret key, scoped API key (sk_…) or the admin token"
+   },
+   "session": {
+    "type": "apiKey",
+    "in": "cookie",
+    "name": "nc_session",
+    "description": "Admin panel session; changes also need X-Requested-With: NotifyCenter"
+   }
+  }
+ }
+}
