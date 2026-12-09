@@ -1,4 +1,20 @@
 {
     "update.title": "update is available!",
-    "update.subtext": "press to reload"
+    "update.subtext": "press to reload",
+    "nc.close": "close",
+    "nc.open": "open",
+    "consent.title": "remember this device?",
+    "consent.body": "fetchr doesn't use cookies. if you allow it, a random id kept in this browser lets us count visits more accurately and show announcements meant for you. it's never linked to who you are.",
+    "consent.allow": "allow",
+    "consent.deny": "no thanks",
+    "consent.learnmore": "privacy policy",
+    "push.offer.title": "get notifications?",
+    "push.offer.body": "fetchr can let you know about new features and problems with services, even when it's closed.",
+    "push.offer.enable": "turn on",
+    "push.offer.later": "not now",
+    "push.ios.title": "notifications on iphone and ipad",
+    "push.ios.body": "to get notifications, add fetchr to your home screen: tap the share button in safari, choose \"add to home screen\", then open fetchr from there.",
+    "push.denied.title": "notifications are blocked",
+    "push.denied.body": "your browser blocks notifications from fetchr. to allow them, open this site's settings (the icon next to the address), set notifications to \"allow\", then come back here.",
+    "push.ok": "got it"
 }

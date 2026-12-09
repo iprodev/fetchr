@@ -3,7 +3,7 @@ import { defaultLocale } from "$lib/i18n/translations";
 import type { FetchrSettings } from "$lib/types/settings";
 
 const defaultSettings: FetchrSettings = {
-    schemaVersion: 6,
+    schemaVersion: 7,
     advanced: {
         debug: false,
         useWebCodecs: false,
@@ -43,6 +43,7 @@ const defaultSettings: FetchrSettings = {
     },
     privacy: {
         disableAnalytics: false,
+        rememberDevice: false,
     },
     processing: {
         customInstanceURL: "",

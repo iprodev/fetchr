@@ -16,5 +16,7 @@
     "heading.responsibility": "user responsibilities",
     "heading.abuse": "reporting abuse",
     "heading.motivation": "motivation",
-    "heading.based_on": "based on cobalt"
+    "heading.based_on": "based on cobalt",
+    "heading.notifycenter": "announcements & analytics",
+    "heading.push": "push notifications"
 }

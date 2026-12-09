@@ -94,6 +94,11 @@ const config = {
         version: {
             pollInterval: 60000
         },
+        // the service worker only shows push notifications from notifycenter,
+        // so it's registered when someone turns them on (lib/notifycenter/push.ts)
+        serviceWorker: {
+            register: false
+        },
         paths: {
             relative: false
         },

@@ -99,7 +99,7 @@
     "language.preferred.description": "this language will be used when automatic selection is disabled. any text that isn't translated will be displayed in english.\n\nsome languages use community-sourced translations, they may be inaccurate or incomplete.",
     "privacy.analytics": "anonymous traffic analytics",
     "privacy.analytics.title": "don't contribute to analytics",
-    "privacy.analytics.description": "anonymous traffic analytics are needed to get an approximate number of active fetchr users. no identifiable information about you is ever stored. all processed data is anonymized and aggregated.\n\nwe use a self-hosted plausible instance that doesn't use cookies and is fully compliant with GDPR, CCPA, and PECR.",
+    "privacy.analytics.description": "anonymous traffic analytics help us know roughly how many people use fetchr and which of its features they use. no identifiable information about you is ever stored, and all data is aggregated.\n\nfetchr counts pages by their place in the app, like \"settings\", never by the links you paste.",
     "privacy.analytics.learnmore": "learn more about plausible's dedication to privacy.",
     "privacy.tunnel": "tunneling",
     "privacy.tunnel.title": "always tunnel files",
@@ -127,5 +127,17 @@
     "local.webcodecs.description": "when decoding or encoding files, fetchr will try to use webcodecs. this feature allows for GPU-accelerated processing of media files, meaning that all decoding & encoding will be way faster.\n\navailability and stability of this feature depends on your device's and browser's capabilities. stuff might break or not work properly.",
     "tabs": "navigation",
     "tabs.hide_remux": "hide the remux tab",
-    "tabs.hide_remux.description": "if you don't use the remux tool, you can hide it from the navigation bar."
+    "tabs.hide_remux.description": "if you don't use the remux tool, you can hide it from the navigation bar.",
+    "page.notifications": "notifications",
+    "notifications.push": "push notifications",
+    "notifications.push.title": "get notifications",
+    "notifications.push.description": "fetchr will let you know about new features and problems with services, even when it's closed. notifications are delivered by your browser's push service.",
+    "notifications.push.unsupported": "this browser can't get push notifications.",
+    "notifications.push.unavailable": "push notifications aren't available on this instance.",
+    "notifications.push.error": "couldn't turn on notifications. please try again later.",
+    "privacy.analytics.plausible": "we use a self-hosted plausible instance that doesn't use cookies and is fully compliant with GDPR, CCPA, and PECR.",
+    "privacy.analytics.dnt": "your browser asks sites not to track you, so fetchr doesn't send any analytics.",
+    "privacy.remember": "remembering this device",
+    "privacy.remember.title": "remember this device",
+    "privacy.remember.description": "a random id kept in this browser lets fetchr count your visits as one person's and show announcements meant for you. it's never linked to who you are. turning this off makes fetchr forget the id."
 }

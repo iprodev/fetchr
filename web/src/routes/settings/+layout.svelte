@@ -1,5 +1,6 @@
 <script lang="ts">
     import settings from "$lib/state/settings";
+    import { ncConfig } from "$lib/notifycenter/state";
 
     import { version } from "$lib/version";
     import { t } from "$lib/i18n/translations";
@@ -10,6 +11,7 @@
     import PageNavSection from "$components/subnav/PageNavSection.svelte";
 
     import IconLock from "@tabler/icons-svelte/IconLock.svelte";
+    import IconBell from "@tabler/icons-svelte/IconBell.svelte";
     import IconSunHigh from "@tabler/icons-svelte/IconSunHigh.svelte";
     import IconAccessible from "@tabler/icons-svelte/IconAccessible.svelte";
 
@@ -87,6 +89,14 @@
         </PageNavSection>
 
         <PageNavSection>
+            {#if $ncConfig}
+                <PageNavTab
+                    path="/settings/notifications"
+                    title={$t("settings.page.notifications")}
+                    icon={IconBell}
+                    iconColor="orange"
+                />
+            {/if}
             <PageNavTab
                 path="/settings/privacy"
                 title={$t("settings.page.privacy")}

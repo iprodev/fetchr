@@ -16,5 +16,7 @@
     "heading.cloudflare": "веб-приватность и безопасность",
     "heading.responsibility": "ответственности пользователя",
     "heading.privacy_efficiency": "лучшая приватность и эффективность",
-    "heading.based_on": "основано на cobalt"
+    "heading.based_on": "основано на cobalt",
+    "heading.notifycenter": "объявления и аналитика",
+    "heading.push": "push-уведомления"
 }

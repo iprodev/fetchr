@@ -27,6 +27,7 @@
 
     import { device } from "$lib/device";
     import { getServerInfo } from "$lib/api/server-info";
+    import { initNotifyCenter, trackPage } from "$lib/notifycenter/app";
     import currentTheme, { statusBarColors } from "$lib/state/theme";
     import { turnstileCreated, turnstileEnabled } from "$lib/state/turnstile";
 
@@ -35,6 +36,7 @@
     import DialogHolder from "$components/dialog/DialogHolder.svelte";
     import ProcessingQueue from "$components/queue/ProcessingQueue.svelte";
     import UpdateNotification from "$components/misc/UpdateNotification.svelte";
+    import NotifyLayer from "$components/notifycenter/NotifyLayer.svelte";
 
     $: reduceMotion =
         $settings.accessibility.reduceMotion || device.prefers.reducedMotion;
@@ -59,6 +61,9 @@
             document.querySelector("[data-first-focus]");
         to_focus?.focus();
 
+        // the route's name in fetchr, never the address with what's in it
+        trackPage($page.route.id, $page.params);
+
         if ($page.url.pathname === "/") {
             await getServerInfo();
         }
@@ -66,6 +71,7 @@
 
     onMount(() => {
         preloadAssets = true;
+        initNotifyCenter();
     });
 </script>
 
@@ -128,6 +134,7 @@
             <UpdateNotification />
         {/if}
         <ProcessingQueue />
+        <NotifyLayer />
         <div id="content">
             {#if ($turnstileEnabled && $page.url.pathname === "/") || $turnstileCreated}
                 <Turnstile />

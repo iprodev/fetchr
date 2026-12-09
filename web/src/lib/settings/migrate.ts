@@ -6,6 +6,7 @@ import type {
     FetchrSettingsV4,
     FetchrSettingsV5,
     FetchrSettingsV6,
+    FetchrSettingsV7,
 } from "$lib/types/settings";
 import { getBrowserLanguage } from "$lib/settings/audio-sub-language";
 
@@ -92,6 +93,14 @@ const migrations: Record<number, Migrator> = {
                     settings.save.localProcessing ? "preferred" : "disabled";
             }
         }
+
+        return out as AllPartialSettingsWithSchema;
+    },
+
+    // privacy.rememberDevice is new, it starts off
+    [7]: (settings: AllPartialSettingsWithSchema) => {
+        const out = settings as RecursivePartial<FetchrSettingsV7>;
+        out.schemaVersion = 7;
 
         return out as AllPartialSettingsWithSchema;
     },
