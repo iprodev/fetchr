@@ -32,6 +32,7 @@ import * as Lightwarp from "../src/misc/lightwarp.js";
 import match from "../src/processing/match.js";
 import { askYtdlp } from "../src/processing/services/ytdlp.js";
 import { resetInnertube } from "../src/processing/services/youtube.js";
+import { checkTunnel } from "../src/processing/helpers/youtube-tunnels.js";
 import { verifyStream, getInternalTunnelFromURL } from "../src/stream/manage.js";
 
 for (const key of ["HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy"]) {
@@ -76,7 +77,15 @@ const socksServer = () => {
 // two tunnels, like warp:1080 and warp:1081
 const tunnelA = socksServer();
 const tunnelB = socksServer();
-const files = http.createServer((req, res) => res.end(`file ${req.url}`));
+// googlevideo: it refuses the links under /refused/ (403), like the links
+// of a tunnel whose ip it blocks
+const files = http.createServer((req, res) => {
+    if (req.url.startsWith("/refused/")) {
+        res.statusCode = 403;
+        return res.end();
+    }
+    res.end(`file ${req.url}`);
+});
 
 let A, B, filesPort, dispatcher;
 const previousDispatcher = getGlobalDispatcher();
@@ -245,6 +254,8 @@ test("a request is tried again through the next proxy when its ip is blocked", a
 const ID = "dQw4w9WgXcQ";
 const asked = [];
 let botCheck = new Set();
+// tunnels whose links googlevideo refuses
+let refusing = new Set();
 
 Innertube.create = async (options = {}) => new Innertube({
     context: { client: { userAgent: "ua", visitorData: "visitor" } },
@@ -260,7 +271,7 @@ Innertube.prototype.getBasicInfo = async function () {
     const format = (itag, mime, extra = {}) => ({
         itag, mime_type: mime, content_length: "1000", bitrate: 1000,
         has_video: mime.startsWith("video"), has_audio: mime.startsWith("audio"),
-        url: `http://127.0.0.1:${filesPort}/videoplayback?itag=${itag}`,
+        url: `http://127.0.0.1:${filesPort}${refusing.has(currentProxy()) ? "/refused" : ""}/videoplayback?itag=${itag}`,
         ...extra,
     });
 
@@ -327,6 +338,54 @@ test("when every tunnel is blocked, youtube's error is shown", async (t) => {
     assert.deepEqual(asked, [B, A]);
     assert.equal(response.body.status, "error");
     assert.equal(response.body.error.code, "error.api.youtube.login");
+});
+
+test("a link googlevideo refuses is never handed out", async (t) => {
+    const errors = t.mock.method(console, "error", () => {});
+    resetInnertube();
+    botCheck = new Set();
+    refusing = new Set([A]);
+    t.after(() => { refusing = new Set(); });
+
+    // without the tv client's links (no player here) it's an error, not a
+    // tunnel to a file that would come out empty
+    const response = await withService("youtube", youtubeRequest, A);
+    assert.equal(response.body.status, "error", JSON.stringify(response.body));
+    assert.equal(response.body.error.code, "error.api.fetch.fail");
+    assert.ok(!JSON.stringify(response.body).includes("/refused/"));
+    assert.ok(errors.mock.calls.some(c => /tv client/.test(String(c.arguments[0]))));
+});
+
+test("each tunnel is checked on its own: info and the start of the file through it", async (t) => {
+    t.mock.method(console, "error", () => {});
+    resetInnertube();
+    t.after(() => {
+        botCheck = new Set();
+        refusing = new Set();
+    });
+
+    // youtube's bot check on A
+    botCheck = new Set([A]);
+    asked.length = 0;
+    assert.deepEqual(await checkTunnel(A, ID), ["blocked", "youtube.login"]);
+    assert.deepEqual(asked, [A], "only through the tunnel that's checked");
+
+    // the file comes through B
+    botCheck = new Set();
+    asked.length = 0;
+    const b = tunnelB.destinations.length;
+    const [status, details] = await checkTunnel(B, ID, { minBytes: 1 });
+    assert.equal(status, "ok", details);
+    assert.match(details, /^\d+ bytes$/);
+    assert.deepEqual(asked, [B]);
+    assert.ok(tunnelB.destinations.slice(b).includes(`127.0.0.1:${filesPort}`));
+
+    // too little of the file isn't working, but a new ip wouldn't fix it
+    assert.equal((await checkTunnel(B, ID))[0], "fail");
+
+    // checking doesn't block a tunnel or ask lightwarp: monitor.sh decides
+    assert.equal(isBlocked(A), false);
+    assert.equal(isBlocked(B), false);
 });
 
 test("yt-dlp gets the request's proxy", async (t) => {

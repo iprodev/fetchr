@@ -47,8 +47,9 @@ const logServiceError = (host, e) => {
     if (e?.stack) console.error(e.stack.split("\n").slice(1, 6).join("\n"));
 }
 
-// youtube's bot check: it blocked the ip the request came from
-const ipBlocked = (r) => r?.error === "youtube.login";
+// youtube blocked the ip the request came from: its bot check, or
+// googlevideo refusing even the tv client's links (see tvFallback)
+export const ipBlocked = (r) => r?.error === "youtube.login";
 
 // errors yt-dlp wouldn't do better with
 const noFallback = new Set(["content.too_long", "content.video.live", "content.paid"]);

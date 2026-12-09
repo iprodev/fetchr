@@ -34,14 +34,20 @@ const IOS_AUDIO = "https://rr1---sn-ios.googlevideo.com/videoplayback?itag=140&c
 const TV_LINK = "https://rr1---sn-tv.googlevideo.com/videoplayback?itag=136&c=TVHTML5";
 const TV_AUDIO = "https://rr1---sn-tv.googlevideo.com/videoplayback?itag=140&c=TVHTML5";
 
-// youtube: refuses the ios client's links, and the tv client has its own
-const youtube = (playerResponse) => {
+// youtube: refuses the ios client's links, and the tv client has its own,
+// which googlevideo takes (or refuses as well, when it blocks the ip)
+const youtube = (playerResponse, { tvStatus = 200 } = {}) => {
     const agent = new MockAgent();
     agent.disableNetConnect();
 
     agent.get("https://rr1---sn-ios.googlevideo.com")
         .intercept({ path: (path) => path.startsWith("/videoplayback"), method: "HEAD" })
         .reply(403, "")
+        .persist();
+
+    agent.get("https://rr1---sn-tv.googlevideo.com")
+        .intercept({ path: (path) => path.startsWith("/videoplayback"), method: "HEAD" })
+        .reply(tvStatus, "")
         .persist();
 
     agent.get("https://www.youtube.com")
@@ -109,8 +115,8 @@ test("the fallback gives up quietly when the player can't be had", async (t) => 
         id: "9bZkp7q19f0", urls: [IOS_LINK], formats: [{ itag: 136 }], dispatcher, customFetch: fetch,
     });
 
-    // the ios links, as before, and a log line instead of an error
-    assert.deepEqual(urls, [IOS_LINK]);
+    // never the refused ios links: an error, and a log line
+    assert.deepEqual(urls, { error: "fetch.fail" });
     assert.equal(errors.mock.callCount(), 1);
     assert.match(String(errors.mock.calls[0].arguments[0]), /player for the tv client fallback/);
 
@@ -131,8 +137,24 @@ test("the fallback says so when the tv client has no links", async (t) => {
         id: "9bZkp7q19f0", urls: [IOS_LINK], formats: [{ itag: 136 }], dispatcher, customFetch: fetch,
     });
 
-    assert.deepEqual(urls, [IOS_LINK]);
+    assert.deepEqual(urls, { error: "fetch.fail" });
     assert.ok(errors.mock.calls.some(c => String(c.arguments[0]) === "youtube: tv client fallback had no links for 9bZkp7q19f0"));
+});
+
+test("when googlevideo refuses the tv client's links too, the ip is blocked and no link is returned", async (t) => {
+    const errors = quietErrors(t);
+    resetInnertube();
+
+    const dispatcher = youtube(tvPlayer, { tvStatus: 403 });
+    const result = await tvFallback({
+        id: "9bZkp7q19f0", urls: [IOS_LINK, IOS_AUDIO], formats, dispatcher, customFetch: fetch,
+    });
+
+    // like youtube's bot check: match.js tries the next tunnel
+    assert.deepEqual(result, { error: "youtube.login" });
+    assert.ok(errors.mock.calls.some(c =>
+        String(c.arguments[0]) === "youtube: googlevideo refuses the ios and tv links of 9bZkp7q19f0 (403), its ip is blocked"
+    ));
 });
 
 test("links that work are kept, without asking for a player", async (t) => {

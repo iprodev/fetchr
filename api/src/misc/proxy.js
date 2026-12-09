@@ -323,6 +323,12 @@ export const pickProxy = (service, except) => {
     return choices[turn % choices.length];
 }
 
+// every proxy of a service (none when it goes direct), e.g. to check each
+export const proxiesOf = (service) => {
+    const proxies = config.services.get(baseService(service));
+    return !proxies || proxies[0] === DIRECT ? [] : [...proxies];
+}
+
 // host:port of a proxy, without its username and password, for logs
 export const proxyName = (proxy) => {
     try {

@@ -9,6 +9,7 @@ import { getCookie } from "../cookie/manager.js";
 import { getYouTubeSession } from "../helpers/youtube-session.js";
 import { getTvUrls } from "../helpers/youtube-tv.js";
 import { describeError } from "../../misc/utils.js";
+import { currentProxy, proxyName } from "../../misc/proxy.js";
 
 // https://github.com/LuanRT/YouTube.js/pull/1052
 Platform.shim.eval = async (data) => {
@@ -149,34 +150,62 @@ const getPlayerInnertube = async (customFetch) => {
     playerInnertube = undefined;
 }
 
-// links of the ios client that youtube refuses (403) are replaced with
-// the tv client's links of the same formats, when it has them
-export const tvFallback = async ({ id, urls, formats, dispatcher, customFetch }) => {
-    const probe = await fetch(urls[0], {
+// whether googlevideo refuses a link: 403 to a HEAD request, asked through
+// the request's tunnel like the download itself. no answer isn't a refusal
+const refused = async (url, dispatcher) => {
+    const probe = await fetch(url, {
         method: "HEAD",
         headers: { "user-agent": genericUserAgent },
         dispatcher,
     }).catch(() => {});
 
-    if (probe?.status !== 403) return urls;
+    return probe?.status === 403;
+}
+
+// googlevideo refuses the tv client's links as well, which it gives every
+// ip it doesn't block: so it blocks this tunnel's ip, even though youtube
+// itself still answers there. that's handled like youtube's bot check
+// (youtube.login): match.js tries the request on the next tunnel and
+// lightwarp gives this one a new account (retryBlocked in misc/proxy.js)
+const linksBlocked = (id) => {
+    const proxy = currentProxy();
+    const through = proxy ? ` through ${proxyName(proxy)}` : "";
+    console.error(`youtube: googlevideo refuses the ios and tv links of ${id}${through} (403), its ip is blocked`);
+    return { error: "youtube.login" };
+}
+
+// links of the ios client that youtube refuses (403) are replaced with
+// the tv client's links of the same formats. a link that was refused is
+// never returned: without working links it's { error } instead
+export const tvFallback = async ({ id, urls, formats, dispatcher, customFetch }) => {
+    if (!await refused(urls[0], dispatcher)) return urls;
 
     const player = await getPlayerInnertube(customFetch);
-    if (!player) return urls;
+    if (!player) return { error: "fetch.fail" };
 
+    let tvUrls;
     try {
-        const tvUrls = await getTvUrls({
+        tvUrls = await getTvUrls({
             id,
             formats: formats.map(f => ({ itag: f.itag, audioTrackId: f.audio_track?.id })),
             innertube: player,
             dispatcher,
         });
-        if (tvUrls) return tvUrls;
-        console.error(`youtube: tv client fallback had no links for ${id}`);
     } catch (e) {
         console.error(`youtube: tv client fallback failed for ${id}:`, e?.message ?? e);
+        return { error: "fetch.fail" };
     }
 
-    return urls;
+    if (!tvUrls) {
+        console.error(`youtube: tv client fallback had no links for ${id}`);
+        return { error: "fetch.fail" };
+    }
+
+    if (await refused(tvUrls[0], dispatcher)) {
+        return linksBlocked(id);
+    }
+
+    return tvUrls;
 }
 
 // for tests: forgets the instances
@@ -672,7 +701,8 @@ async function getVideo(o) {
     // for some videos googlevideo refuses the links of the ios
     // client (403 on HEAD, and after about the first minute of the file).
     // then the same formats are fetched with the tv client instead
-    // (helpers/youtube-tv.js).
+    // (helpers/youtube-tv.js). when those are refused too, the tunnel's ip
+    // is blocked, and it's { error } (see tvFallback) instead of links.
     // only links of clients without ciphers (ios) are replaced
     const tryTvClient = async (urls, formats) => {
         if (useHLS || !clientsWithNoCipher.includes(innertubeClient)) return urls;
@@ -693,7 +723,9 @@ async function getVideo(o) {
         }
 
         if (!useHLS) {
-            [ urls ] = await tryTvClient([ urls ], [ audio ]);
+            const links = await tryTvClient([ urls ], [ audio ]);
+            if (links.error) return links;
+            [ urls ] = links;
         }
 
         let cover = `https://i.ytimg.com/vi/${o.id}/maxresdefault.jpg`;
@@ -749,7 +781,9 @@ async function getVideo(o) {
                 audio = audio.url;
             }
 
-            [ video, audio ] = await tryTvClient([ video, audio ], formats);
+            const links = await tryTvClient([ video, audio ], formats);
+            if (links.error) return links;
+            [ video, audio ] = links;
         }
 
         filenameAttributes.qualityLabel = `${resolution}p`;
