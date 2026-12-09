@@ -15,12 +15,14 @@ type Call = { url: URL, init: RequestInit };
 
 const fake = (respond: (call: Call) => Response) => {
     const calls: Call[] = [];
+    const waits: number[] = [];
     const fn = (async (input: RequestInfo | URL, init: RequestInit = {}) => {
         const call = { url: new URL(String(input)), init };
         calls.push(call);
         return respond(call);
     }) as typeof fetch;
-    return { calls, api: new NcApi(config, fn) };
+    const wait = async (ms: number) => { waits.push(ms); };
+    return { calls, waits, api: new NcApi(config, fn, wait) };
 };
 
 const json = (body: unknown, init: ResponseInit = {}) =>
@@ -80,6 +82,41 @@ describe("NcApi", () => {
             version: "1.4.0",
             tags: ["android", "installed"],
         });
+    });
+
+    it("tries a registration refused for its address again after Retry-After", async () => {
+        const subscription = { endpoint: "https://push.example.com/1", keys: { p256dh: "p", auth: "a" } };
+        const tooMany = () => json(
+            { error: { code: "rate_limited", message: "Too many requests." } },
+            { status: 429, headers: { "Content-Type": "application/json", "Retry-After": "7" } },
+        );
+
+        let refused = 2;
+        const { api, calls, waits } = fake(() => refused-- > 0 ? tooMany() : new Response(null, { status: 204 }));
+        await api.subscribe(context, subscription);
+
+        expect(calls).toHaveLength(3);
+        expect(calls.every(c => c.url.pathname === "/v1/push/subscriptions")).toBe(true);
+        expect(waits).toHaveLength(2);
+        for (const ms of waits) {
+            expect(ms).toBeGreaterThanOrEqual(7000);
+            expect(ms).toBeLessThan(10000);
+        }
+    });
+
+    it("gives up on a registration after three more tries, and never retries other errors", async () => {
+        const subscription = { endpoint: "https://push.example.com/1", keys: { p256dh: "p", auth: "a" } };
+
+        const limited = fake(() => json({ error: { code: "rate_limited" } }, { status: 429 }));
+        await expect(limited.api.subscribe(context, subscription)).rejects.toMatchObject({ status: 429 });
+        expect(limited.calls).toHaveLength(4);
+        // without Retry-After: 5 seconds and a little
+        expect(limited.waits.every(ms => ms >= 5000 && ms < 8000)).toBe(true);
+
+        const invalid = fake(() => json({ error: { code: "invalid_input" } }, { status: 400 }));
+        await expect(invalid.api.subscribe(context, subscription)).rejects.toMatchObject({ status: 400 });
+        expect(invalid.calls).toHaveLength(1);
+        expect(invalid.waits).toHaveLength(0);
     });
 
     it("unsubscribes by endpoint", async () => {

@@ -31,13 +31,23 @@ export type NcWebPushSubscription = {
 };
 
 export class NcError extends Error {
-    constructor(public status: number, public code: string, message: string) {
+    // retryAfter: seconds from the Retry-After header, 0 without one
+    constructor(public status: number, public code: string, message: string, public retryAfter = 0) {
         super(message);
     }
 }
 
+const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+
+// a registration refused for its address (429) is tried again this often
+const REGISTRATION_RETRIES = 3;
+
 export class NcApi {
-    constructor(readonly config: NcConfig, private fetchFn: typeof fetch = (...a) => fetch(...a)) {}
+    constructor(
+        readonly config: NcConfig,
+        private fetchFn: typeof fetch = (...a) => fetch(...a),
+        private wait: (ms: number) => Promise<void> = sleep,
+    ) {}
 
     url(path: string, query: Record<string, string> = {}) {
         const params = new URLSearchParams({ key: this.config.key, ...query });
@@ -67,6 +77,7 @@ export class NcApi {
             response.status,
             typeof error.code === "string" ? error.code : "http_" + response.status,
             typeof error.message === "string" ? error.message : response.statusText,
+            Number(response.headers.get("Retry-After")) || 0,
         );
     }
 
@@ -120,8 +131,12 @@ export class NcApi {
         };
     }
 
-    subscribe(context: NcContext, subscription: NcWebPushSubscription) {
-        return this.send("/v1/push/subscriptions", {
+    // notifycenter limits registrations per address, and many devices can
+    // share one (a class on one wi-fi, a mobile carrier's shared address). so
+    // a 429 is tried again after Retry-After, and a few random seconds more to
+    // spread them out, up to three times, like notifycenter's own sdk
+    async subscribe(context: NcContext, subscription: NcWebPushSubscription) {
+        const body = {
             user: context.user,
             type: "webpush",
             subscription,
@@ -129,7 +144,17 @@ export class NcApi {
             locale: context.locale,
             version: context.version,
             tags: context.tags,
-        });
+        };
+
+        for (let tries = 0; ; tries++) {
+            try {
+                return await this.send("/v1/push/subscriptions", body);
+            } catch (e) {
+                if (!(e instanceof NcError) || e.status !== 429 || tries >= REGISTRATION_RETRIES) throw e;
+                const seconds = Math.min(60, Math.max(1, e.retryAfter || 5));
+                await this.wait(seconds * 1000 + Math.random() * 3000);
+            }
+        }
     }
 
     unsubscribe(endpoint: string) {
