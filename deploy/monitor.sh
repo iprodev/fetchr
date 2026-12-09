@@ -11,9 +11,11 @@
 #
 # checks: the api answers, warp is connected, a youtube video can actually be
 # downloaded, yt-dlp answers, all containers run, and the disk isn't full.
-# fixes: restarts a stuck api, warp or yt-dlp, and when youtube blocks warp's
-# ip, lightwarp gives tunnel 1 a new account, which comes with a new ip (up
-# to 3 times, then again at most every 15 minutes while youtube still fails).
+# fixes: restarts a stuck api, warp or yt-dlp, and when youtube doesn't work,
+# youtube is checked through each warp tunnel on its own: lightwarp gives the
+# tunnels whose ip youtube blocks a new account, which comes with a new ip,
+# the others keep theirs (up to 3 times, then again at most every 15 minutes
+# while youtube still fails).
 # while youtube still fails, the website shows a banner about it (with
 # notifycenter, see NOTIFYCENTER_* in .env).
 
@@ -42,6 +44,22 @@ log() { echo "$(date -Is) $*"; }
 
 # ------------------------------------------------------------ messages
 
+# the tunnels that got new accounts (REPLACED, e.g. "2 4") for the messages:
+# "tunnel 2" or "tunnels 2, 4", in persian with persian digits
+tunnel_names() {
+    local names="${REPLACED// /, }"
+    if [[ "$LANGUAGE" == "fa" ]]; then
+        local digit persian=(۰ ۱ ۲ ۳ ۴ ۵ ۶ ۷ ۸ ۹)
+        for digit in 0 1 2 3 4 5 6 7 8 9; do
+            names="${names//$digit/${persian[$digit]}}"
+        done
+        names="${names//,/،}"
+        [[ "$REPLACED" == *" "* ]] && echo "تونل‌های $names" || echo "تونل $names"
+    else
+        [[ "$REPLACED" == *" "* ]] && echo "tunnels $names" || echo "tunnel $names"
+    fi
+}
+
 text() {
     local key="$1"
     if [[ "$LANGUAGE" == "fa" ]]; then
@@ -54,8 +72,15 @@ text() {
             warp.fixed) echo "🔧 WARP وصل نبود و دوباره راه‌اندازی شد. الان وصل است." ;;
             youtube.fail) echo "🔴 دانلود از یوتیوب کار نمی‌کند." ;;
             youtube.ok) echo "🟢 دانلود از یوتیوب دوباره کار می‌کند." ;;
-            youtube.fixed) echo "🔧 یوتیوب IP تونل ۱ WARP را بلاک کرده بود. LightWarp به این تونل حساب جدیدی با IP جدید داد. دانلود از یوتیوب دوباره کار می‌کند." ;;
-            youtube.unfixed) echo "حساب جدید برای تونل ۱ WARP هم کمکی نکرد. هر ۱۵ دقیقه دوباره امتحان می‌شود. لاگ‌ها را بررسی کنید: docker compose logs api warp youtube-pot" ;;
+            youtube.fixed) echo "🔧 یوتیوب IP $(tunnel_names) WARP را بلاک کرده بود. LightWarp فقط به $(tunnel_names) حساب جدیدی با IP جدید داد و بقیه‌ی تونل‌ها دست نخوردند. دانلود از یوتیوب دوباره کار می‌کند." ;;
+            youtube.unfixed)
+                if [[ -n "$REPLACED" ]]; then
+                    echo "حساب جدید برای $(tunnel_names) WARP هم کمکی نکرد. هر ۱۵ دقیقه دوباره امتحان می‌شود."
+                else
+                    echo "یوتیوب IP هیچ‌کدام از تونل‌های WARP را بلاک نکرده است، پس IP جدید کمکی نمی‌کند."
+                fi
+                echo "لاگ‌ها را بررسی کنید: docker compose logs api warp youtube-pot"
+                [[ -z "$TUNNEL_RESULTS" ]] || printf '%s\n' "$TUNNEL_RESULTS" ;;
             containers.fail) echo "🔴 این کانتینرها اجرا نمی‌شوند:" ;;
             containers.ok) echo "🟢 همه‌ی کانتینرها دوباره اجرا می‌شوند." ;;
             ytdlp.fail) echo "🔴 yt-dlp پاسخ نمی‌دهد. لینک سایت‌هایی که fetchr خودش پشتیبانی نمی‌کند کار نمی‌کند." ;;
@@ -76,8 +101,15 @@ text() {
             warp.fixed) echo "🔧 warp wasn't connected and was restarted. it's connected now." ;;
             youtube.fail) echo "🔴 youtube downloads don't work." ;;
             youtube.ok) echo "🟢 youtube downloads work again." ;;
-            youtube.fixed) echo "🔧 youtube had blocked the ip of warp's tunnel 1. lightwarp gave the tunnel a new account with a new ip. youtube downloads work again." ;;
-            youtube.unfixed) echo "new accounts for warp's tunnel 1 didn't help, it's tried again every 15 minutes. check the logs: docker compose logs api warp youtube-pot" ;;
+            youtube.fixed) echo "🔧 youtube had blocked the ip of warp's $(tunnel_names). lightwarp gave only $(tunnel_names) a new account with a new ip, the other tunnels kept theirs. youtube downloads work again." ;;
+            youtube.unfixed)
+                if [[ -n "$REPLACED" ]]; then
+                    echo "new accounts for warp's $(tunnel_names) didn't help, it's tried again every 15 minutes."
+                else
+                    echo "youtube doesn't block the ip of any warp tunnel, so new ips wouldn't help."
+                fi
+                echo "check the logs: docker compose logs api warp youtube-pot"
+                [[ -z "$TUNNEL_RESULTS" ]] || printf '%s\n' "$TUNNEL_RESULTS" ;;
             containers.fail) echo "🔴 these containers aren't running:" ;;
             containers.ok) echo "🟢 all containers are running again." ;;
             ytdlp.fail) echo "🔴 yt-dlp doesn't answer. links from sites fetchr doesn't support itself don't work." ;;
@@ -162,6 +194,50 @@ check_youtube() {
     fi
 }
 
+# lightwarp's tunnels $@ (their numbers) are connected and working
+tunnels_up() {
+    compose exec -T warp lightwarp test 2>/dev/null | awk -v tunnels="$*" '
+        BEGIN { n = split(tunnels, list, " "); for (i = 1; i <= n; i++) wanted[list[i]] = 1 }
+        ($1 in wanted) && $3 == "up" && $4 == "ok" { up++ }
+        END { exit up != n }'
+}
+
+# the video of MONITOR_YOUTUBE_URL (watch?v=, youtu.be/, shorts/)
+youtube_id() {
+    local id
+    id="$(grep -oE '(v=|youtu\.be/|shorts/|embed/)[A-Za-z0-9_-]{11}' <<< "$YOUTUBE_URL" | head -n1)"
+    echo "${id: -11}"
+}
+
+# the check above goes through whichever tunnel the api's turn is on. this
+# one has the api check youtube through each tunnel on its own, the video's
+# info and the start of its file (api/src/util/youtube-tunnels.js), a line
+# per tunnel in TUNNEL_RESULTS:
+#
+#   warp:1080 ok 200000 bytes
+#   warp:1081 blocked googlevideo 403
+#
+# "blocked": youtube blocks the tunnel's ip (its bot check, or googlevideo
+# refuses its links), which a new ip fixes. BLOCKED gets lightwarp's numbers
+# of those tunnels, found by their ports in "lightwarp test" (the number, then
+# the address the tunnel listens on). fails when the api can't check (older
+# than 1.4.2)
+blocked_tunnels() {
+    local id ports
+    TUNNEL_RESULTS=""
+    BLOCKED=""
+    id="$(youtube_id)"
+    TUNNEL_RESULTS="$(compose exec -T api node src/util/youtube-tunnels.js ${id:+"$id"} 2>/dev/null)" \
+        && [[ -n "$TUNNEL_RESULTS" ]] || return 1
+
+    ports="$(awk '$2 == "blocked" { n = split($1, address, ":"); print address[n] }' <<< "$TUNNEL_RESULTS" | tr '\n' ' ')"
+    [[ -n "${ports// /}" ]] || return 0
+    BLOCKED="$(compose exec -T warp lightwarp test 2>/dev/null | awk -v ports="$ports" '
+        BEGIN { n = split(ports, list, " "); for (i = 1; i <= n; i++) blocked[list[i]] = 1 }
+        $1 ~ /^[0-9]+$/ { n = split($2, address, ":"); if (address[n] in blocked) print $1 }' | sort -nu | tr '\n' ' ')"
+    BLOCKED="${BLOCKED% }"
+}
+
 check_containers() {
     local expected running missing=()
     expected="$(compose config --services 2>/dev/null)"
@@ -198,10 +274,11 @@ mark_fix() {
 }
 
 wait_for() {
-    # wait_for check seconds
-    local deadline=$(( $(date +%s) + $2 ))
+    # wait_for check seconds [arguments of the check]
+    local check="$1" deadline=$(( $(date +%s) + $2 ))
+    shift 2
     while (( $(date +%s) < deadline )); do
-        "$1" && return 0
+        "$check" "$@" && return 0
         sleep 5
     done
     return 1
@@ -231,23 +308,37 @@ fix_warp() {
     wait_for check_warp 90
 }
 
-# youtube blocks an ip with a bot check (error.api.youtube.login). the api
-# already tries its other tunnels then (and asks lightwarp for new accounts),
-# so this means none of them worked. a new warp account comes with a new ip,
-# so tunnel 1 gets one from lightwarp, and youtube is checked again. the
-# other accounts are kept
+# youtube blocks an ip with its bot check, or googlevideo refuses the links
+# it gives there (403). the api already tries its other tunnels then (and asks
+# lightwarp for new accounts), but the check above only went through one of
+# them. so youtube is checked through each tunnel on its own, and only the
+# blocked ones get a new account from lightwarp, which comes with a new ip.
+# the other tunnels keep theirs. then youtube is checked again
 fix_youtube() {
-    [[ "$YOUTUBE_ERROR" == "error.api.youtube.login" ]] || return 1
     recently youtube 900 && return 1
     mark_fix youtube
     YOUTUBE_FIX_TRIED=1
+    REPLACED=""
 
-    local attempt
+    local attempt tunnel
     for attempt in 1 2 3; do
-        log "youtube blocks tunnel 1's ip, new warp account ($attempt/3): $(compose exec -T warp lightwarp replace 1 2>&1 | tail -n1)"
-        wait_for check_warp 60 || continue
+        if ! blocked_tunnels; then
+            # an api that can't check each tunnel: tunnel 1, like before 1.4.2
+            [[ "$YOUTUBE_ERROR" == "error.api.youtube.login" ]] || return 1
+            BLOCKED=1
+        elif [[ -z "$BLOCKED" ]]; then
+            log "youtube: no tunnel's ip is blocked, a new ip wouldn't help ($(paste -sd ';' <<< "$TUNNEL_RESULTS" | sed 's/;/; /g'))"
+            return 1
+        fi
+
+        for tunnel in $BLOCKED; do
+            log "youtube blocks tunnel $tunnel's ip, new warp account ($attempt/3): $(compose exec -T warp lightwarp replace "$tunnel" 2>&1 | tail -n1)"
+        done
+        REPLACED="$(tr ' ' '\n' <<< "$REPLACED $BLOCKED" | sed '/^$/d' | sort -nu | paste -sd ' ')"
+
+        # shellcheck disable=SC2086 # the numbers of the tunnels
+        wait_for tunnels_up 60 $BLOCKED || continue
         check_youtube && return 0
-        [[ "$YOUTUBE_ERROR" == "error.api.youtube.login" ]] || return 1
     done
     return 1
 }
@@ -272,7 +363,8 @@ notice_on() {
 }
 
 # notice_request method path [json] [idempotency key]: the answer is in
-# NOTICE_BODY and its http status in NOTICE_STATUS, fails unless it's 2xx
+# NOTICE_BODY, its http status in NOTICE_STATUS and its Location header (of a
+# new notification) in NOTICE_LOCATION. fails unless it's 2xx
 notice_request() {
     local url response
     url="$(env_get NOTIFYCENTER_URL)"; url="${url%/}"
@@ -281,9 +373,12 @@ notice_request() {
         -H "content-type: application/json" \
         ${4:+-H "Idempotency-Key: $4"} \
         ${3:+--data-binary "$3"} \
+        -D "$NOTICE.headers" \
         -w $'\n%{http_code}' 2>/dev/null)"
     NOTICE_STATUS="${response##*$'\n'}"
     NOTICE_BODY="${response%$'\n'*}"
+    NOTICE_LOCATION="$(tr -d '\r' < "$NOTICE.headers" 2>/dev/null | grep -i '^location:' | tail -n1 | cut -d: -f2- | tr -d ' ')"
+    rm -f "$NOTICE.headers"
     if [[ "$NOTICE_STATUS" != 2?? ]]; then
         local error
         error="$(printf '%s' "$NOTICE_BODY" | grep -oE '"message":"[^"]*"' | head -n1 | cut -d'"' -f4)"
@@ -293,6 +388,52 @@ notice_request() {
 }
 
 notice_expiry() { date -u -d "+1 day" +%Y-%m-%dT%H:%M:%SZ; }
+
+# the id of the notification notifycenter just made or gave again (the
+# answer to POST /v1/notifications): the Location header of a new one
+# (/v1/notifications/<id>, the path its other endpoints take), else the
+# answer's own id, its first field (nested objects come after it). it's only
+# kept when GET /v1/notifications/<id> answers with the monitor's banner, the
+# path the archive endpoint takes too. it's in NOTICE_ID
+notice_id() {
+    NOTICE_ID=""
+    local id
+    if [[ "$NOTICE_LOCATION" =~ /v1/notifications/([A-Za-z0-9_-]+)$ ]]; then
+        id="${BASH_REMATCH[1]}"
+    else
+        id="$(printf '%s' "$NOTICE_BODY" | grep -oE '^\{"id":"[A-Za-z0-9_-]+"' | cut -d'"' -f4)"
+    fi
+    [[ -n "$id" ]] || { log "notifycenter: no id in the answer"; return 1; }
+
+    notice_request GET "/v1/notifications/$id" || return 1
+    if [[ "$NOTICE_BODY" != *'"source":"fetchr-monitor"'* ]]; then
+        log "notifycenter: $id isn't the banner about youtube"
+        return 1
+    fi
+    NOTICE_ID="$id"
+}
+
+# archives the monitor's banners that notifycenter still shows (found by
+# their data): for when the id that was kept doesn't lead to one anymore.
+# fails unless all of them are archived
+notice_archive_found() {
+    notice_request GET "/v1/notifications?status=active&limit=100&q=YouTube%20downloads" || return 1
+    local id ids failed=0
+    ids="$(printf '%s' "$NOTICE_BODY" | sed 's/{"id":"/\n&/g' \
+        | grep -F '"source":"fetchr-monitor"' | grep -oE '^\{"id":"[A-Za-z0-9_-]+"' | cut -d'"' -f4)"
+    if [[ -z "$ids" ]]; then
+        log "notifycenter: the website shows no banner about youtube"
+        return 0
+    fi
+    for id in $ids; do
+        if notice_request POST "/v1/notifications/$id/archive"; then
+            log "notifycenter: the banner about youtube is archived ($id)"
+        else
+            failed=1
+        fi
+    done
+    return "$failed"
+}
 
 notice_youtube() {
     cat <<JSON
@@ -316,9 +457,11 @@ notice_publish() {
     if [[ -s "$NOTICE" ]]; then
         [[ -n "$(find "$NOTICE" -mmin +180)" ]] || return 0
         id="$(cat "$NOTICE")"
-        if notice_request PATCH "/v1/notifications/$id" "{\"endsAt\":\"$(notice_expiry)\"}" \
-            || [[ "$NOTICE_STATUS" == 404 ]]; then
+        if notice_request PATCH "/v1/notifications/$id" "{\"endsAt\":\"$(notice_expiry)\"}"; then
+            touch "$NOTICE"
+        elif [[ "$NOTICE_STATUS" == 404 ]]; then
             # a banner deleted in notifycenter isn't published again in this outage
+            log "notifycenter: the banner about youtube ($id) was deleted there, it isn't published again until youtube works"
             touch "$NOTICE"
         fi
         return 0
@@ -328,8 +471,9 @@ notice_publish() {
     # whose answer got lost doesn't make a second banner
     [[ -s "$NOTICE.key" ]] || echo "fetchr-monitor-youtube-$(date +%s)-$RANDOM" > "$NOTICE.key"
     notice_request POST /v1/notifications "$(notice_youtube)" "$(cat "$NOTICE.key")" || return 0
-    id="$(printf '%s' "$NOTICE_BODY" | grep -oE '"id":"[A-Za-z0-9_-]+"' | head -n1 | cut -d'"' -f4)"
-    [[ -n "$id" ]] || { log "notifycenter: no id in the answer"; return 0; }
+    # without a good id the key stays, the next run gets the same banner
+    notice_id || return 0
+    id="$NOTICE_ID"
     echo "$id" > "$NOTICE"
     rm -f "$NOTICE.key"
     log "notifycenter: the website shows a banner about youtube ($id)"
@@ -338,20 +482,29 @@ notice_publish() {
 notice_archive() {
     [[ -s "$NOTICE" || -s "$NOTICE.key" ]] || return 0
     notice_on || return 0
-    if [[ ! -s "$NOTICE" ]]; then
+    local id
+    if [[ -s "$NOTICE" ]]; then
+        id="$(cat "$NOTICE")"
+    else
         # the banner may have been made without its id reaching us: the same
         # idempotency key gives its id (or makes it, and it's archived below)
         notice_request POST /v1/notifications "$(notice_youtube)" "$(cat "$NOTICE.key")" || return 0
-        printf '%s' "$NOTICE_BODY" | grep -oE '"id":"[A-Za-z0-9_-]+"' | head -n1 | cut -d'"' -f4 > "$NOTICE"
-        [[ -s "$NOTICE" ]] || return 0
+        notice_id
+        id="$NOTICE_ID"
     fi
 
-    local id
-    id="$(cat "$NOTICE")"
-    if notice_request POST "/v1/notifications/$id/archive" || [[ "$NOTICE_STATUS" == 404 ]]; then
-        rm -f "$NOTICE" "$NOTICE.key"
+    if [[ -n "$id" ]] && notice_request POST "/v1/notifications/$id/archive"; then
         log "notifycenter: the banner about youtube is archived ($id)"
+    elif [[ -z "$id" || "$NOTICE_STATUS" == 404 ]]; then
+        # no banner has that id (deleted in notifycenter, or the id is wrong):
+        # it isn't counted as archived, the monitor's banners still shown are
+        # looked for instead
+        [[ -z "$id" ]] || log "notifycenter: no banner has the id $id (404), looking for the banners about youtube"
+        notice_archive_found || return 0
+    else
+        return 0
     fi
+    rm -f "$NOTICE" "$NOTICE.key"
 }
 
 # ------------------------------------------------------------ state
@@ -451,6 +604,8 @@ fi
 if (( api_ok && warp_ok )); then
     YOUTUBE_ERROR=""
     YOUTUBE_FIX_TRIED=0
+    TUNNEL_RESULTS=""
+    REPLACED=""
     youtube_before="$(previous youtube)"
     if check_youtube; then
         report youtube ok
@@ -462,6 +617,13 @@ if (( api_ok && warp_ok )); then
             details="$details"$'\n'"$(text youtube.unfixed)"
         fi
         report youtube fail "$details"
+
+        # --report: what each tunnel says
+        if [[ "$MODE" == "--report" ]] && blocked_tunnels; then
+            while IFS= read -r line; do
+                printf '%-11s %s\n' tunnel "$line"
+            done <<< "$TUNNEL_RESULTS"
+        fi
     fi
 
     # the banner on the website (a single failed check could be a hiccup)
