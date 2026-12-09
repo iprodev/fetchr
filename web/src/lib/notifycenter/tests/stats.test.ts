@@ -55,9 +55,9 @@ describe("asksNotToTrack", () => {
 
 describe("eventName", () => {
     it("keeps names notifycenter takes", () => {
+        expect(eventName("language")).toBe("language");
+        expect(eventName("appearance")).toBe("appearance");
         expect(eventName("install: pwa")).toBe("install: pwa");
-        expect(eventName("language: fa")).toBe("language: fa");
-        expect(eventName("appearance: dark")).toBe("appearance: dark");
         expect(eventName("زبان: فارسی")).toBe("زبان: فارسی");
     });
 

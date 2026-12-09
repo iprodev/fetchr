@@ -1,6 +1,6 @@
 // visit statistics in notifycenter. page views are fetchr's own route names
 // ("/settings/appearance"), with only the origin of the referrer and no
-// device id. events ("language: fa") go with the device id, which
+// device id. events ("language" { lang: "fa" }) go with the device id, which
 // notifycenter only uses to credit them to a notification that was clicked
 // shortly before. a visitor who agreed to be remembered (privacy settings,
 // or the banner at the bottom) is counted by that random id across visits,

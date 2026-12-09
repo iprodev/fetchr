@@ -128,12 +128,12 @@ describe("NcApi", () => {
     it("sends statistics with or without the id", async () => {
         const { api, calls } = fake(() => json({ accepted: 1 }));
         await api.collect([{ type: "pageview", path: "/" }], {});
-        await api.collect([{ type: "event", name: "language: fa" }], { user: context.user });
+        await api.collect([{ type: "event", name: "language", props: { lang: "fa" } }], { user: context.user });
         await api.collect([{ type: "pageview", path: "/" }], { user: context.user, anonymous: true });
 
         expect(calls.map(c => JSON.parse(c.init.body as string))).toEqual([
             { events: [{ type: "pageview", path: "/" }] },
-            { events: [{ type: "event", name: "language: fa" }], user: context.user },
+            { events: [{ type: "event", name: "language", props: { lang: "fa" } }], user: context.user },
             { events: [{ type: "pageview", path: "/" }], user: context.user, anonymous: true },
         ]);
     });

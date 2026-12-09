@@ -342,7 +342,7 @@ describe("announcements", () => {
 describe("statistics", () => {
     const collected = () => fake.requests("/v1/collect").map(r => r.body);
     const views = () => collected().flatMap(b => b.events.filter(e => e.type === "pageview").map(e => ({ ...e, who: b.user ? (b.anonymous ? "anonymous" : "user") : "nobody" })));
-    const events = () => collected().flatMap(b => b.events.filter(e => e.type === "event").map(e => ({ name: e.name, who: b.user ? (b.anonymous ? "anonymous" : "user") : "nobody" })));
+    const events = () => collected().flatMap(b => b.events.filter(e => e.type === "event").map(e => ({ name: e.name, props: e.props, who: b.user ? (b.anonymous ? "anonymous" : "user") : "nobody" })));
 
     test("page views by route without the id, events with it, and consent", async () => {
         fake.analytics = true;
@@ -355,7 +355,10 @@ describe("statistics", () => {
         assert.deepEqual(views(), [{ type: "pageview", path: "/", who: "nobody" }]);
         assert.deepEqual(
             events().sort((a, b) => a.name.localeCompare(b.name)),
-            [{ name: "appearance: light", who: "user" }, { name: "language: en", who: "user" }],
+            [
+                { name: "appearance", props: { theme: "light" }, who: "user" },
+                { name: "language", props: { lang: "en" }, who: "user" },
+            ],
         );
         for (const body of collected()) {
             if (body.user) assert.match(body.user, /^anon-[0-9a-f]{32}$/);

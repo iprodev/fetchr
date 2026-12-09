@@ -18,12 +18,12 @@ import { answerConsent, ncApi, ncContext, remember } from "$lib/notifycenter/sta
 
 let started = false;
 
-// "install: pwa", once per browser: when it's installed, or the first time
-// it runs installed (it may have been installed before this existed)
+// "install" { kind: "pwa" }, once per browser: when it's installed, or the
+// first time it runs installed (it may have been installed before this existed)
 const countInstall = () => {
     if (remember.get("installed")) return;
     remember.set("installed", "1");
-    track("install: pwa");
+    track("install", { kind: "pwa" });
 };
 
 export const initNotifyCenter = async () => {
@@ -33,9 +33,11 @@ export const initNotifyCenter = async () => {
     await startNotifyCenter(locale);
     if (!get(ncApi)) return;
 
-    // which language and look people use, and what a notification changed
-    locale.subscribe(lang => track(`language: ${lang}`));
-    currentTheme.subscribe(theme => track(`appearance: ${theme}`));
+    // which language and look people use, and what a notification changed.
+    // the name is the event and the details are its properties, so
+    // notifycenter's statistics break "language" down by "lang"
+    locale.subscribe(lang => track("language", { lang }));
+    currentTheme.subscribe(theme => track("appearance", { theme }));
 
     window.addEventListener("appinstalled", countInstall);
     if (currentDeviceInfo().standalone) countInstall();
