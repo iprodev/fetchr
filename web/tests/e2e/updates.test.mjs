@@ -68,11 +68,15 @@ test("an old page reloads with the new version when its changelog is gone", asyn
     missingCode = true;
     serverVersion = "a-newer-build";
 
-    const reloaded = page.waitForEvent("load");
+    // the server keeps answering like the new version until the page reloads
+    const reloading = page.waitForRequest(request => request.isNavigationRequest())
+        .then(() => {
+            missingCode = false;
+            serverVersion = null;
+        });
     await older().click();
-    missingCode = false;
-    serverVersion = null;
-    await reloaded;
+    await reloading;
+    await page.waitForLoadState("load");
 
     await page.locator(".changelog-title").waitFor();
     const now = await shown();
@@ -91,8 +95,12 @@ test("a changelog that can't be loaded (no update) says so and can be retried", 
     assert.match(await error.textContent(), /couldn't load this changelog/);
     assert.equal(await page.locator(".changelog-title").count(), 0);
 
+    // trying again loads the page again, the browser may remember the failure
     missingCode = false;
+    const reloading = page.waitForRequest(request => request.isNavigationRequest());
     await error.locator("button").click();
+    await reloading;
+    await page.waitForLoadState("load");
     await page.locator(".changelog-title").waitFor();
 
     const now = await shown();

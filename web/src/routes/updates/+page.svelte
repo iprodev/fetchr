@@ -58,8 +58,10 @@
         await changelog.page.catch(() => {});
     };
 
+    // a browser can remember that a code file failed to load, so trying
+    // again loads the whole page again (the hash keeps the version)
     const retry = () => {
-        loadChangelog();
+        window.location.reload();
     };
 
     const loadNext = () => {
