@@ -397,6 +397,24 @@ mkdir -p "$release"
 tar -xzf "$tmp/web.tar.gz" -C "$release"
 [[ -f "$release/index.html" ]] || die "the website archive doesn't contain index.html"
 
+# a page that's still open (an installed app can stay open for days) loads
+# parts of its own version later, like the changelogs. so the files of the
+# versions before stay for 30 days next to the new ones. their names never
+# repeat (each build has its own), and they're hard links, so they take no
+# extra space
+carried=0
+for old in "$WEB_ROOT"/releases/*/; do
+    old="${old%/}"
+    [[ "$old" != "$release" && -d "$old/_app/immutable" ]] || continue
+    while IFS= read -r file; do
+        [[ -e "$release/$file" ]] && continue
+        mkdir -p "$release/${file%/*}"
+        ln "$old/$file" "$release/$file" 2>/dev/null || cp -p "$old/$file" "$release/$file"
+        carried=$((carried + 1))
+    done < <(cd "$old" && find _app/immutable -type f -mtime -30)
+done
+(( carried == 0 )) || info "$carried files of earlier versions stay for pages that are still open"
+
 # notifycenter (announcements, push notifications and visit statistics on
 # the website) is set up in .env. the website reads its address and the
 # app's public key from /notifycenter.json, without that file all of it is
@@ -500,6 +518,37 @@ if ! grep -qF "fetchr-mjs" "$web_conf"; then
         }
     ' "$web_conf.fetchr-backup" > "$web_conf"
     ok "javascript modules (.mjs) are sent with the right type now"
+fi
+
+# web configs from older versions let browsers keep pages in their cache, so
+# an old fetchr could show up after an update, and a missing file in
+# _app/immutable (404) was cached for a year
+if ! grep -qF "fetchr-fresh" "$web_conf"; then
+    if [[ ! -f "$web_conf.fetchr-backup" ]]; then
+        cp "$web_conf" "$web_conf.fetchr-backup"
+        backups+=("$web_conf.fetchr-backup")
+    fi
+    awk '
+        BEGIN {
+            print "# fetchr-fresh: pages are checked for a new version of fetchr every time"
+            print "# they are opened (an unchanged page is a quick \"304 not modified\"), so"
+            print "# browsers do not keep showing an old fetchr from their cache"
+            print "map $sent_http_content_type $fetchr_web_cache {"
+            print "    ~^text/html \"no-cache\";"
+            print "    default \"\";"
+            print "}"
+            print ""
+        }
+        /add_header Cache-Control "public, max-age=31536000, immutable" always;/ {
+            sub(/ always;/, ";")
+        }
+        { print }
+        /^[[:space:]]*root \/var\/www\/fetchr\/current;/ {
+            print "    add_header Cache-Control $fetchr_web_cache;"
+        }
+    ' "$web_conf" > "$web_conf.new"
+    cat "$web_conf.new" > "$web_conf" && rm -f "$web_conf.new"
+    ok "pages are checked for a new version of fetchr every time now"
 fi
 
 if ! nginx -t > "$tmp/nginx-test" 2>&1; then
