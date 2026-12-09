@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { page } from "$app/stores";
+    import { page, updated } from "$app/stores";
     import { browser } from "$app/environment";
 
     import { t } from "$lib/i18n/translations";
@@ -30,18 +30,36 @@
         }
     }
 
+    // a page that stayed open through an update of fetchr can't load the
+    // changelogs of its own version anymore: it's reloaded with the new one
+    const importChangelog = async (version: string) => {
+        try {
+            return await (changelogs[version]() as Promise<ChangelogImport>);
+        } catch (error) {
+            if (browser && await updated.check().catch(() => false)) {
+                window.location.reload();
+                return new Promise<never>(() => {});
+            }
+            throw error;
+        }
+    };
+
     const loadChangelog = async () => {
         const version = versions[currentIndex];
         changelog = {
             version,
-            page: changelogs[version]() as Promise<ChangelogImport>,
+            page: importChangelog(version),
         };
 
         if (browser) {
             window.location.hash = version;
         }
 
-        await changelog.page;
+        await changelog.page.catch(() => {});
+    };
+
+    const retry = () => {
+        loadChangelog();
     };
 
     const loadNext = () => {
@@ -117,6 +135,13 @@
                     {...page.metadata}
                     version={changelog.version}
                 />
+            {:catch}
+                <div class="changelog-error" role="alert">
+                    <p>{$t("updates.error")}</p>
+                    <button class="button" on:click={retry}>
+                        {$t("button.retry")}
+                    </button>
+                </div>
             {/await}
 
             <div class="button-wrapper-mobile" class:only-right={!prev}>
@@ -198,6 +223,24 @@
 
     .button-wrapper-mobile {
         display: none;
+    }
+
+    .changelog-error {
+        display: flex;
+        flex-direction: column;
+        align-items: start;
+        gap: 12px;
+        padding: var(--border-radius);
+        padding-bottom: calc(var(--padding) * 2);
+        color: var(--gray);
+    }
+
+    .changelog-error p {
+        margin: 0;
+    }
+
+    .changelog-error button {
+        padding: 8px 14px;
     }
 
     @media only screen and (max-width: 1150px) {

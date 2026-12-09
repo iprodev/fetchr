@@ -72,6 +72,17 @@
     onMount(() => {
         preloadAssets = true;
         initNotifyCenter();
+
+        // an installed app can stay open in the background for days. when
+        // it comes back, check for a new version right away (not only every
+        // minute), so the update button shows before anything old is opened
+        const checkForUpdate = () => {
+            if (document.visibilityState === "visible") {
+                updated.check().catch(() => {});
+            }
+        };
+        document.addEventListener("visibilitychange", checkForUpdate);
+        return () => document.removeEventListener("visibilitychange", checkForUpdate);
     });
 </script>
 

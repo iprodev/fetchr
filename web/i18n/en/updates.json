@@ -1,4 +1,5 @@
 {
     "button.next": "go to older changelog ({{ value }})",
-    "button.previous": "go to newer changelog ({{ value }})"
+    "button.previous": "go to newer changelog ({{ value }})",
+    "error": "couldn't load this changelog. check your connection and try again."
 }
