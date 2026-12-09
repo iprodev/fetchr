@@ -31,7 +31,7 @@ jobs:
           WEB_DEFAULT_API: https://api.dummy.example/
 
   test-web-e2e:
-    name: web end-to-end tests (notifycenter)
+    name: web end-to-end tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
