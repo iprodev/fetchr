@@ -397,6 +397,30 @@ mkdir -p "$release"
 tar -xzf "$tmp/web.tar.gz" -C "$release"
 [[ -f "$release/index.html" ]] || die "the website archive doesn't contain index.html"
 
+# notifycenter (announcements, push notifications and visit statistics on
+# the website) is set up in .env. the website reads its address and the
+# app's public key from /notifycenter.json, without that file all of it is
+# off. the secret key stays in .env (monitor.sh uses it), never on the website
+if ! grep -qE '^NOTIFYCENTER_URL=' "$INSTALL_DIR/.env"; then
+    # older settings get the empty keys, so they're easy to find
+    printf '\n%s\n' "$(sed -n '/^# ---- notifycenter/,/^NOTIFYCENTER_SECRET_KEY=/p' "$SCRIPT_DIR/.env.example")" >> "$INSTALL_DIR/.env"
+fi
+nc_url="$(env_get NOTIFYCENTER_URL)"; nc_url="${nc_url%/}"
+nc_key="$(env_get NOTIFYCENTER_PUBLIC_KEY)"
+if [[ -z "$nc_url" && -z "$nc_key" ]]; then
+    info "notifycenter is off (NOTIFYCENTER_URL and NOTIFYCENTER_PUBLIC_KEY in $INSTALL_DIR/.env)"
+elif [[ "$nc_key" == sk_* ]]; then
+    warn "NOTIFYCENTER_PUBLIC_KEY is a secret key (sk_…), which must never be on the website. notifycenter stays off."
+    warn "put the app's public key (pk_…) there, and the secret key in NOTIFYCENTER_SECRET_KEY."
+elif [[ ! "$nc_url" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?$ ]]; then
+    warn "NOTIFYCENTER_URL isn't an https address (like https://nc.example.com), notifycenter stays off"
+elif [[ ! "$nc_key" =~ ^pk_[A-Za-z0-9_-]{8,128}$ ]]; then
+    warn "NOTIFYCENTER_PUBLIC_KEY isn't a public key (pk_…), notifycenter stays off"
+else
+    printf '{"server":"%s","key":"%s"}\n' "$nc_url" "$nc_key" > "$release/notifycenter.json"
+    ok "notifycenter is on ($nc_url)"
+fi
+
 # switch atomically, then keep only the last 3 versions
 ln -sfn "$release" "$WEB_ROOT/current.new"
 mv -Tf "$WEB_ROOT/current.new" "$WEB_ROOT/current"

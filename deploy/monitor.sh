@@ -6,12 +6,16 @@
 #   sudo /opt/fetchr/monitor.sh               run the checks (what the timer does)
 #   sudo /opt/fetchr/monitor.sh --report      only show the results, no fixes or alerts
 #   sudo /opt/fetchr/monitor.sh --test-alert  send a test message to the admins
+#   sudo /opt/fetchr/monitor.sh --test-notice check the notifycenter secret key
+#                                             (nothing is shown on the website)
 #
 # checks: the api answers, warp is connected, a youtube video can actually be
 # downloaded, yt-dlp answers, all containers run, and the disk isn't full.
 # fixes: restarts a stuck api, warp or yt-dlp, and when youtube blocks warp's
 # ip, lightwarp gives tunnel 1 a new account, which comes with a new ip (up
 # to 3 times, then again at most every 15 minutes while youtube still fails).
+# while youtube still fails, the website shows a banner about it (with
+# notifycenter, see NOTIFYCENTER_* in .env).
 
 set -uo pipefail
 
@@ -248,6 +252,108 @@ fix_youtube() {
     return 1
 }
 
+# ------------------------------------------------------------ notice on the website
+
+# while youtube downloads don't work, the website shows a banner about it.
+# it's published through notifycenter (NOTIFYCENTER_URL and
+# NOTIFYCENTER_SECRET_KEY in .env, nothing happens without them) when a
+# second check in a row fails, and archived when youtube works again. it
+# ends by itself after a day unless it's extended, so it doesn't stay up when
+# the monitor stops. the secret key is sent in a header that curl reads from
+# a pipe: it's never on a command line or in the log
+NOTICE="$STATE_DIR/notice-youtube"
+
+notice_on() {
+    local url key
+    url="$(env_get NOTIFYCENTER_URL)"
+    key="$(env_get NOTIFYCENTER_SECRET_KEY)"
+    [[ "$url" =~ ^https://[^/[:space:]]+ || "$url" =~ ^http://(127\.0\.0\.1|localhost)(:[0-9]+)?(/|$) ]] \
+        && [[ "$key" =~ ^sk_[A-Za-z0-9_-]+$ ]]
+}
+
+# notice_request method path [json] [idempotency key]: the answer is in
+# NOTICE_BODY and its http status in NOTICE_STATUS, fails unless it's 2xx
+notice_request() {
+    local url response
+    url="$(env_get NOTIFYCENTER_URL)"; url="${url%/}"
+    response="$(curl -s --max-time 20 -X "$1" "$url$2" \
+        -H @<(printf 'Authorization: Bearer %s\n' "$(env_get NOTIFYCENTER_SECRET_KEY)") \
+        -H "content-type: application/json" \
+        ${4:+-H "Idempotency-Key: $4"} \
+        ${3:+--data-binary "$3"} \
+        -w $'\n%{http_code}' 2>/dev/null)"
+    NOTICE_STATUS="${response##*$'\n'}"
+    NOTICE_BODY="${response%$'\n'*}"
+    if [[ "$NOTICE_STATUS" != 2?? ]]; then
+        local error
+        error="$(printf '%s' "$NOTICE_BODY" | grep -oE '"message":"[^"]*"' | head -n1 | cut -d'"' -f4)"
+        log "notifycenter: $1 $2 failed (${NOTICE_STATUS/#000/no answer}${error:+: $error})"
+        return 1
+    fi
+}
+
+notice_expiry() { date -u -d "+1 day" +%Y-%m-%dT%H:%M:%SZ; }
+
+notice_youtube() {
+    cat <<JSON
+{"display":"banner","level":"warning",
+ "title":"YouTube downloads don't work right now",
+ "body":"YouTube is blocking our servers at the moment. We're working on it, other sites work as usual.",
+ "translations":{
+  "fa":{"title":"دانلود از یوتیوب فعلاً کار نمی‌کند",
+        "body":"یوتیوب در حال حاضر جلوی سرورهای ما را گرفته است. در حال رفع مشکل هستیم، بقیه‌ی سایت‌ها مثل همیشه کار می‌کنند."},
+  "ru":{"title":"Скачивание с YouTube сейчас не работает",
+        "body":"YouTube сейчас блокирует наши серверы. Мы уже решаем проблему, остальные сайты работают как обычно."}},
+ "dismissible":true,"appearance":{"position":"top","duration":0},
+ "endsAt":"$(notice_expiry)","data":{"source":"fetchr-monitor","check":"youtube"}}
+JSON
+}
+
+# publishes the banner, or extends it every few hours while youtube still fails
+notice_publish() {
+    notice_on || return 0
+    local id
+    if [[ -s "$NOTICE" ]]; then
+        [[ -n "$(find "$NOTICE" -mmin +180)" ]] || return 0
+        id="$(cat "$NOTICE")"
+        if notice_request PATCH "/v1/notifications/$id" "{\"endsAt\":\"$(notice_expiry)\"}" \
+            || [[ "$NOTICE_STATUS" == 404 ]]; then
+            # a banner deleted in notifycenter isn't published again in this outage
+            touch "$NOTICE"
+        fi
+        return 0
+    fi
+
+    # every try of one outage uses the same idempotency key, so a request
+    # whose answer got lost doesn't make a second banner
+    [[ -s "$NOTICE.key" ]] || echo "fetchr-monitor-youtube-$(date +%s)-$RANDOM" > "$NOTICE.key"
+    notice_request POST /v1/notifications "$(notice_youtube)" "$(cat "$NOTICE.key")" || return 0
+    id="$(printf '%s' "$NOTICE_BODY" | grep -oE '"id":"[A-Za-z0-9_-]+"' | head -n1 | cut -d'"' -f4)"
+    [[ -n "$id" ]] || { log "notifycenter: no id in the answer"; return 0; }
+    echo "$id" > "$NOTICE"
+    rm -f "$NOTICE.key"
+    log "notifycenter: the website shows a banner about youtube ($id)"
+}
+
+notice_archive() {
+    [[ -s "$NOTICE" || -s "$NOTICE.key" ]] || return 0
+    notice_on || return 0
+    if [[ ! -s "$NOTICE" ]]; then
+        # the banner may have been made without its id reaching us: the same
+        # idempotency key gives its id (or makes it, and it's archived below)
+        notice_request POST /v1/notifications "$(notice_youtube)" "$(cat "$NOTICE.key")" || return 0
+        printf '%s' "$NOTICE_BODY" | grep -oE '"id":"[A-Za-z0-9_-]+"' | head -n1 | cut -d'"' -f4 > "$NOTICE"
+        [[ -s "$NOTICE" ]] || return 0
+    fi
+
+    local id
+    id="$(cat "$NOTICE")"
+    if notice_request POST "/v1/notifications/$id/archive" || [[ "$NOTICE_STATUS" == 404 ]]; then
+        rm -f "$NOTICE" "$NOTICE.key"
+        log "notifycenter: the banner about youtube is archived ($id)"
+    fi
+}
+
 # ------------------------------------------------------------ state
 
 # alerts are sent only when a check changes between ok and failing
@@ -281,6 +387,13 @@ report() {
 
 if [[ "$MODE" == "--test-alert" ]]; then
     alert "$(text test)"
+    exit 0
+fi
+
+if [[ "$MODE" == "--test-notice" ]]; then
+    notice_on || { echo "NOTIFYCENTER_URL or NOTIFYCENTER_SECRET_KEY in .env is missing or wrong (https://… and sk_…)" >&2; exit 1; }
+    notice_request GET "/v1/notifications?limit=1" || exit 1
+    echo "notifycenter accepts the secret key, banners about youtube can be published"
     exit 0
 fi
 
@@ -338,6 +451,7 @@ fi
 if (( api_ok && warp_ok )); then
     YOUTUBE_ERROR=""
     YOUTUBE_FIX_TRIED=0
+    youtube_before="$(previous youtube)"
     if check_youtube; then
         report youtube ok
     elif can_fix && fix_youtube; then
@@ -349,4 +463,17 @@ if (( api_ok && warp_ok )); then
         fi
         report youtube fail "$details"
     fi
+
+    # the banner on the website (a single failed check could be a hiccup)
+    if can_fix; then
+        if [[ "$(previous youtube)" == "ok" ]]; then
+            notice_archive
+        elif [[ "$youtube_before" == "fail" ]]; then
+            notice_publish
+        fi
+    fi
+fi
+
+if [[ "$MODE" == "--report" && -s "$NOTICE" ]]; then
+    printf '%-11s %s\n' website "shows a banner about youtube ($(cat "$NOTICE"))"
 fi
