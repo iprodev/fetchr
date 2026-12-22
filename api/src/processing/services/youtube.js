@@ -75,6 +75,32 @@ const pickPlayerId = () => {
     }
 }
 
+// for log lines: the tunnel the request goes through, if it has one
+const through = () => {
+    const proxy = currentProxy();
+    return proxy ? ` through ${proxyName(proxy)}` : "";
+}
+
+// one line, and not a whole error page of youtube
+const shorten = (text, length = 300) => {
+    const line = text.replace(/[\s\p{Cc}]+/gu, " ").trim();
+    return line.length > length ? `${line.slice(0, length)}…` : line;
+}
+
+// an error for the log: its class, message and causes, and what youtubei.js
+// keeps in its info (youtube's answer, or the part of it that was unexpected)
+const reasonOf = (e) => {
+    const reason = shorten(describeError(e), 500);
+    if (!e?.info) return reason;
+
+    let info = e.info;
+    if (typeof info !== "string") {
+        try { info = JSON.stringify(info) } catch {}
+    }
+
+    return `${reason}, info: ${shorten(String(info))}`;
+}
+
 export const cloneInnertube = async (customFetch, useSession) => {
     const shouldRefreshPlayer = lastRefreshedAt + PLAYER_REFRESH_PERIOD < new Date();
 
@@ -124,7 +150,7 @@ export const cloneInnertube = async (customFetch, useSession) => {
 // the tv client fallback needs youtube's player (its id and signature
 // timestamp). without session tokens or cookies the shared instance has none,
 // so an instance with a player is kept just for the fallback.
-// nothing if the player can't be had
+// throws if the player can't be had
 const getPlayerInnertube = async (customFetch) => {
     if (innertube?.session?.player) return innertube;
 
@@ -140,14 +166,13 @@ const getPlayerInnertube = async (customFetch) => {
 
     try {
         const instance = await playerInnertube;
-        if (instance?.session?.player) return instance;
-        console.error("youtube: no player for the tv client fallback");
+        if (!instance?.session?.player) throw new Error("the instance has no player");
+        return instance;
     } catch (e) {
-        console.error("youtube: couldn't get the player for the tv client fallback:", e?.message ?? e);
+        // tried again next time
+        playerInnertube = undefined;
+        throw e;
     }
-
-    // tried again next time
-    playerInnertube = undefined;
 }
 
 // whether googlevideo refuses a link: 403 to a HEAD request, asked through
@@ -168,9 +193,7 @@ const refused = async (url, dispatcher) => {
 // (youtube.login): match.js tries the request on the next tunnel and
 // lightwarp gives this one a new account (retryBlocked in misc/proxy.js)
 const linksBlocked = (id) => {
-    const proxy = currentProxy();
-    const through = proxy ? ` through ${proxyName(proxy)}` : "";
-    console.error(`youtube: googlevideo refuses the ios and tv links of ${id}${through} (403), its ip is blocked`);
+    console.error(`youtube: googlevideo refuses the ios and tv links of ${id}${through()} (403), its ip is blocked`);
     return { error: "youtube.login" };
 }
 
@@ -180,8 +203,13 @@ const linksBlocked = (id) => {
 export const tvFallback = async ({ id, urls, formats, dispatcher, customFetch }) => {
     if (!await refused(urls[0], dispatcher)) return urls;
 
-    const player = await getPlayerInnertube(customFetch);
-    if (!player) return { error: "fetch.fail" };
+    let player;
+    try {
+        player = await getPlayerInnertube(customFetch);
+    } catch (e) {
+        console.error(`youtube: no player for the tv client fallback of ${id}${through()}: ${reasonOf(e)}`);
+        return { error: "fetch.fail" };
+    }
 
     let tvUrls;
     try {
@@ -192,12 +220,12 @@ export const tvFallback = async ({ id, urls, formats, dispatcher, customFetch })
             dispatcher,
         });
     } catch (e) {
-        console.error(`youtube: tv client fallback failed for ${id}:`, e?.message ?? e);
+        console.error(`youtube: tv client fallback failed for ${id}${through()}: ${reasonOf(e)}`);
         return { error: "fetch.fail" };
     }
 
     if (!tvUrls) {
-        console.error(`youtube: tv client fallback had no links for ${id}`);
+        console.error(`youtube: tv client fallback had no links for ${id}${through()}`);
         return { error: "fetch.fail" };
     }
 
@@ -302,7 +330,7 @@ export default async function youtube(o) {
         result = await getVideo({ ...o, attempt });
     } catch (e) {
         if (!attempt.usedSession) throw e;
-        console.error(`youtube: the session client failed for ${o.id}: ${describeError(e)}`);
+        console.error(`youtube: the session client failed for ${o.id}${through()}: ${reasonOf(e)}`);
         result = { error: "fetch.fail" };
     }
 
@@ -390,6 +418,12 @@ async function getVideo(o) {
         } else throw e;
     }
 
+    // fetch.fail says nothing about its cause, so the log does
+    const failed = (reason) => {
+        console.error(`youtube: couldn't get ${o.id} with the ${innertubeClient} client${through()}: ${reason}`);
+        return { error: "fetch.fail" };
+    }
+
     let info;
     try {
         info = await yt.getBasicInfo(o.id, { client: innertubeClient });
@@ -410,10 +444,10 @@ async function getVideo(o) {
             return { error: "content.video.unavailable" };
         }
 
-        return { error: "fetch.fail" };
+        return failed(reasonOf(e));
     }
 
-    if (!info) return { error: "fetch.fail" };
+    if (!info) return failed("youtubei.js returned no info");
 
     const playability = info.playability_status;
     const basicInfo = info.basic_info;
@@ -470,7 +504,7 @@ async function getVideo(o) {
     // or a similar stub by youtube
     if (basicInfo.id !== o.id) {
         return {
-            error: "fetch.fail",
+            ...failed(`youtube answered with another video (${basicInfo.id}, ${shorten(JSON.stringify(basicInfo.title ?? ""), 100)})`),
             critical: true
         }
     }

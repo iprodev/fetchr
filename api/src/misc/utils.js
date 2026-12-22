@@ -83,7 +83,9 @@ export function isURL(input) {
 export function describeError(error, depth = 0) {
     if (!error || typeof error !== "object") return String(error);
 
-    let text = `${error.name || "Error"}: ${error.message ?? ""}`;
+    // many classes (youtubei.js' InnertubeError, for one) keep Error's name
+    const name = error.name && error.name !== "Error" ? error.name : error.constructor?.name;
+    let text = `${name || "Error"}: ${error.message ?? ""}`;
     if (error.code) text += ` (${error.code})`;
     if (error.cause && depth < 4) text += ` <- ${describeError(error.cause, depth + 1)}`;
 
