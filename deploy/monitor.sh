@@ -397,10 +397,10 @@ fix_youtube() {
 # while youtube downloads don't work, the website shows a banner about it.
 # it's published through notifycenter (NOTIFYCENTER_URL and
 # NOTIFYCENTER_SECRET_KEY in .env, nothing happens without them) when a
-# second check in a row fails, and archived when a second check in a row
-# works: while youtube comes and goes it stays the same banner. it ends by
-# itself after a day unless it's extended, so it doesn't stay up when the
-# monitor stops. the secret key is sent in a header that curl reads from
+# second check in a row fails, and deleted when a second check in a row
+# works: notifycenter has one banner about youtube at most, however often
+# youtube comes and goes. it ends by itself after a day unless it's extended,
+# so it doesn't stay up when the monitor stops. the secret key is sent in a header that curl reads from
 # a pipe: it's never on a command line or in the log
 NOTICE="$STATE_DIR/notice-youtube"
 
@@ -443,8 +443,7 @@ notice_expiry() { date -u -d "+1 day" +%Y-%m-%dT%H:%M:%SZ; }
 # answer to POST /v1/notifications): the Location header of a new one
 # (/v1/notifications/<id>, the path its other endpoints take), else the
 # answer's own id, its first field (nested objects come after it). it's only
-# kept when GET /v1/notifications/<id> answers with the monitor's banner, the
-# path the archive endpoint takes too. it's in NOTICE_ID
+# kept when it leads to the monitor's banner. it's in NOTICE_ID
 notice_id() {
     NOTICE_ID=""
     local id
@@ -455,34 +454,45 @@ notice_id() {
     fi
     [[ -n "$id" ]] || { log "notifycenter: no id in the answer"; return 1; }
 
-    notice_request GET "/v1/notifications/$id" || return 1
-    if [[ "$NOTICE_BODY" != *'"source":"fetchr-monitor"'* ]]; then
-        log "notifycenter: $id isn't the banner about youtube"
-        return 1
-    fi
+    notice_ours "$id" || return 1
     NOTICE_ID="$id"
 }
 
-# archives the monitor's banners that notifycenter still shows (found by
-# their data): for when the id that was kept doesn't lead to one anymore.
-# fails unless all of them are archived
-notice_archive_found() {
-    notice_request GET "/v1/notifications?status=active&limit=100&q=YouTube%20downloads" || return 1
-    local id ids failed=0
-    ids="$(printf '%s' "$NOTICE_BODY" | sed 's/{"id":"/\n&/g' \
-        | grep -F '"source":"fetchr-monitor"' | grep -oE '^\{"id":"[A-Za-z0-9_-]+"' | cut -d'"' -f4)"
-    if [[ -z "$ids" ]]; then
-        log "notifycenter: the website shows no banner about youtube"
-        return 0
+# the notification with the id $1 is a banner the monitor published
+notice_ours() {
+    notice_request GET "/v1/notifications/$1" || return 1
+    [[ "$NOTICE_BODY" == *'"source":"fetchr-monitor"'* ]] && return 0
+    log "notifycenter: $1 isn't the monitor's banner about youtube"
+    return 1
+}
+
+# deletes the notification with the id $1. one that's gone already is fine
+notice_remove() {
+    if notice_request DELETE "/v1/notifications/$1"; then
+        log "notifycenter: the banner about youtube is deleted ($1)"
+    else
+        [[ "$NOTICE_STATUS" == 404 ]]
     fi
+}
+
+# deletes the banners the monitor published before, found by their data:
+# shown, ended or archived (what it did before 1.4.6). other notifications
+# aren't touched. fails when some may be left
+notice_remove_found() {
+    notice_request GET "/v1/notifications?status=all&limit=100&q=YouTube%20downloads" || return 1
+    local id ids list="$NOTICE_BODY"
+    ids="$(printf '%s' "$list" | sed 's/{"id":"/\n&/g' \
+        | grep -F '"source":"fetchr-monitor"' | grep -oE '^\{"id":"[A-Za-z0-9_-]+"' | cut -d'"' -f4)"
     for id in $ids; do
-        if notice_request POST "/v1/notifications/$id/archive"; then
-            log "notifycenter: the banner about youtube is archived ($id)"
-        else
-            failed=1
+        # deleting can't be undone, so it's looked at on its own first
+        if notice_ours "$id"; then
+            notice_remove "$id" || return 1
+        elif [[ "$NOTICE_STATUS" != 2?? && "$NOTICE_STATUS" != 404 ]]; then
+            return 1
         fi
     done
-    return "$failed"
+    # more than one page: the next run goes on
+    [[ "$list" == *'"nextCursor":""'* ]]
 }
 
 notice_youtube() {
@@ -529,32 +539,20 @@ notice_publish() {
     log "notifycenter: the website shows a banner about youtube ($id)"
 }
 
-notice_archive() {
-    [[ -s "$NOTICE" || -s "$NOTICE.key" ]] || return 0
+# youtube works: nothing about it stays on the website or in notifycenter.
+# the banner is deleted by its id (its text may have been changed there), then
+# others are looked for: one whose id never reached the monitor, and those of
+# earlier versions, once ($NOTICE.clean). when notifycenter doesn't answer
+# it's tried again by the next good check
+notice_delete() {
+    [[ -s "$NOTICE" || -s "$NOTICE.key" || ! -e "$NOTICE.clean" ]] || return 0
     notice_on || return 0
-    local id
     if [[ -s "$NOTICE" ]]; then
-        id="$(cat "$NOTICE")"
-    else
-        # the banner may have been made without its id reaching us: the same
-        # idempotency key gives its id (or makes it, and it's archived below)
-        notice_request POST /v1/notifications "$(notice_youtube)" "$(cat "$NOTICE.key")" || return 0
-        notice_id
-        id="$NOTICE_ID"
+        notice_remove "$(cat "$NOTICE")" || return 0
     fi
-
-    if [[ -n "$id" ]] && notice_request POST "/v1/notifications/$id/archive"; then
-        log "notifycenter: the banner about youtube is archived ($id)"
-    elif [[ -z "$id" || "$NOTICE_STATUS" == 404 ]]; then
-        # no banner has that id (deleted in notifycenter, or the id is wrong):
-        # it isn't counted as archived, the monitor's banners still shown are
-        # looked for instead
-        [[ -z "$id" ]] || log "notifycenter: no banner has the id $id (404), looking for the banners about youtube"
-        notice_archive_found || return 0
-    else
-        return 0
-    fi
+    notice_remove_found || return 0
     rm -f "$NOTICE" "$NOTICE.key"
+    touch "$NOTICE.clean"
 }
 
 # ------------------------------------------------------------ state
@@ -689,7 +687,7 @@ if (( api_ok && warp_ok )); then
     if can_fix; then
         if [[ "$(previous youtube)" == "ok" ]]; then
             if (( youtube_good )) && [[ "$youtube_before" == "ok" ]]; then
-                notice_archive
+                notice_delete
             fi
         elif [[ "$youtube_before" == "fail" || -s "$NOTICE" ]]; then
             notice_publish
