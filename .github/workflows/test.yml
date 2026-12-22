@@ -82,6 +82,17 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm run --prefix bot test
 
+  test-monitor:
+    name: monitor tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: shellcheck deploy/monitor.sh
+      - run: node --test deploy/tests/*.test.mjs
+
   test-api:
     name: api sanity check
     runs-on: ubuntu-latest

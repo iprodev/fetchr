@@ -16,8 +16,9 @@
 # tunnels whose ip youtube blocks a new account, which comes with a new ip,
 # the others keep theirs (up to 3 times, then again at most every 15 minutes
 # while youtube still fails).
-# while youtube still fails, the website shows a banner about it (with
-# notifycenter, see NOTIFYCENTER_* in .env).
+# when youtube fails in two checks in a row, the website shows a banner about
+# it until two checks in a row work (with notifycenter, see NOTIFYCENTER_* in
+# .env).
 
 set -uo pipefail
 
@@ -37,6 +38,10 @@ ADMIN_IDS="$(env_get BOT_ADMIN_IDS)"
 LANGUAGE="$(env_get MONITOR_LANGUAGE)"; LANGUAGE="${LANGUAGE:-fa}"
 # a short, old video that's unlikely to disappear ("me at the zoo")
 YOUTUBE_URL="$(env_get MONITOR_YOUTUBE_URL)"; YOUTUBE_URL="${YOUTUBE_URL:-https://www.youtube.com/watch?v=jNQXAC9IVRw}"
+# tried when that one fails, so a problem with one video doesn't count as
+# youtube being down
+YOUTUBE_SECOND_URL="https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+[[ "$YOUTUBE_URL" != *dQw4w9WgXcQ* ]] || YOUTUBE_SECOND_URL="https://www.youtube.com/watch?v=jNQXAC9IVRw"
 DISK_LIMIT="${DISK_LIMIT:-90}"
 
 compose() { docker compose "$@"; }
@@ -170,17 +175,20 @@ check_warp() {
         | awk '$1 == "1" && $2 ~ /:1080$/ && $3 == "up" && $4 == "ok" { found = 1 } END { exit !found }'
 }
 
-# asks the api for a youtube video and downloads the start of the file,
-# which is where blocks show up (getting the info alone often still works)
-check_youtube() {
+# asks the api for a youtube video ($1) and downloads the start of the file,
+# which is where blocks show up (getting the info alone often still works).
+# what went wrong is in VIDEO_ERROR
+check_video() {
     local response url
+    VIDEO_ERROR=""
     response="$(curl -s --max-time 60 "http://127.0.0.1:$API_PORT/" \
         -H "accept: application/json" -H "content-type: application/json" \
-        -d "{\"url\":\"$YOUTUBE_URL\",\"downloadMode\":\"audio\",\"audioFormat\":\"best\",\"alwaysProxy\":true}" 2>/dev/null)"
+        -d "{\"url\":\"$1\",\"downloadMode\":\"audio\",\"audioFormat\":\"best\",\"alwaysProxy\":true}" 2>/dev/null)"
 
     url="$(printf '%s' "$response" | grep -oE '"url":"[^"]+"' | head -n1 | cut -d'"' -f4)"
     if [[ -z "$url" ]]; then
-        YOUTUBE_ERROR="$(printf '%s' "$response" | grep -oE '"code":"[^"]+"' | cut -d'"' -f4)"
+        VIDEO_ERROR="$(printf '%s' "$response" | grep -oE '"code":"[^"]+"' | cut -d'"' -f4)"
+        VIDEO_ERROR="${VIDEO_ERROR:-no answer}"
         return 1
     fi
 
@@ -189,9 +197,27 @@ check_youtube() {
     local bytes
     bytes="$(curl -s --max-time 60 "$url" 2>/dev/null | head -c 200000 | wc -c)"
     if (( bytes < 10000 )); then
-        YOUTUBE_ERROR="download returned $bytes bytes"
+        VIDEO_ERROR="download returned $bytes bytes"
         return 1
     fi
+}
+
+# youtube works when one of two videos can be downloaded (YOUTUBE_WORKS).
+# YOUTUBE_ERROR is why the first one couldn't, also when the second one could
+check_youtube() {
+    YOUTUBE_ERROR=""
+    YOUTUBE_WORKS=1
+    check_video "$YOUTUBE_URL" && return 0
+
+    YOUTUBE_ERROR="$VIDEO_ERROR"
+    if check_video "$YOUTUBE_SECOND_URL"; then
+        log "youtube: $YOUTUBE_URL failed ($YOUTUBE_ERROR), but $YOUTUBE_SECOND_URL works"
+        return 0
+    fi
+
+    [[ "$VIDEO_ERROR" == "$YOUTUBE_ERROR" ]] || YOUTUBE_ERROR+=", second video: $VIDEO_ERROR"
+    YOUTUBE_WORKS=0
+    return 1
 }
 
 # lightwarp's tunnels $@ (their numbers) are connected and working
@@ -220,15 +246,20 @@ youtube_id() {
 # "blocked": youtube blocks the tunnel's ip (its bot check, or googlevideo
 # refuses its links), which a new ip fixes. BLOCKED gets lightwarp's numbers
 # of those tunnels, found by their ports in "lightwarp test" (the number, then
-# the address the tunnel listens on). fails when the api can't check (older
-# than 1.4.2)
+# the address the tunnel listens on). TUNNEL_LOG gets the lines the api's
+# youtube service logged meanwhile, which say why a tunnel failed (they aren't
+# in the api container's own log). fails when the api can't check (older than
+# 1.4.2)
 blocked_tunnels() {
     local id ports
     TUNNEL_RESULTS=""
     BLOCKED=""
     id="$(youtube_id)"
-    TUNNEL_RESULTS="$(compose exec -T api node src/util/youtube-tunnels.js ${id:+"$id"} 2>/dev/null)" \
-        && [[ -n "$TUNNEL_RESULTS" ]] || return 1
+    TUNNEL_RESULTS="$(compose exec -T api node src/util/youtube-tunnels.js ${id:+"$id"} 2> "$STATE_DIR/tunnels.log")" \
+        || TUNNEL_RESULTS=""
+    TUNNEL_LOG="$(grep '^youtube: ' "$STATE_DIR/tunnels.log" 2>/dev/null)"
+    rm -f "$STATE_DIR/tunnels.log"
+    [[ -n "$TUNNEL_RESULTS" ]] || return 1
 
     ports="$(awk '$2 == "blocked" { n = split($1, address, ":"); print address[n] }' <<< "$TUNNEL_RESULTS" | tr '\n' ' ')"
     [[ -n "${ports// /}" ]] || return 0
@@ -236,6 +267,21 @@ blocked_tunnels() {
         BEGIN { n = split(ports, list, " "); for (i = 1; i <= n; i++) blocked[list[i]] = 1 }
         $1 ~ /^[0-9]+$/ { n = split($2, address, ":"); if (address[n] in blocked) print $1 }' | sort -nu | tr '\n' ' ')"
     BLOCKED="${BLOCKED% }"
+}
+
+# why the tunnels fail when none of them is blocked, a line each: once when
+# every tunnel fails with the same error, else what the api logged for each
+tunnel_errors() {
+    local error reasons
+    error="$(cut -d' ' -f2- <<< "$TUNNEL_RESULTS" | sort -u)"
+    if [[ "$error" == "fail "* && "$error" != *$'\n'* ]]; then
+        # without the tunnel's name the api's lines are the same
+        reasons="$(sed -nE 's/ through [^ ]*:[0-9]+//; s/^youtube: //p' <<< "$TUNNEL_LOG" \
+            | awk '!seen[$0]++ { printf "%s%s", (n++ ? "; " : ""), $0 }')"
+        echo "youtube: every tunnel fails with the same error: ${error#fail }${reasons:+ ($reasons)}"
+    elif [[ -n "$TUNNEL_LOG" ]]; then
+        printf '%s\n' "$TUNNEL_LOG"
+    fi
 }
 
 check_containers() {
@@ -320,14 +366,17 @@ fix_youtube() {
     YOUTUBE_FIX_TRIED=1
     REPLACED=""
 
-    local attempt tunnel
+    local attempt tunnel line
     for attempt in 1 2 3; do
         if ! blocked_tunnels; then
             # an api that can't check each tunnel: tunnel 1, like before 1.4.2
-            [[ "$YOUTUBE_ERROR" == "error.api.youtube.login" ]] || return 1
+            [[ "$YOUTUBE_ERROR" == *"error.api.youtube.login"* ]] || return 1
             BLOCKED=1
         elif [[ -z "$BLOCKED" ]]; then
             log "youtube: no tunnel's ip is blocked, a new ip wouldn't help ($(paste -sd ';' <<< "$TUNNEL_RESULTS" | sed 's/;/; /g'))"
+            while IFS= read -r line; do
+                [[ -z "$line" ]] || log "$line"
+            done <<< "$(tunnel_errors)"
             return 1
         fi
 
@@ -348,9 +397,10 @@ fix_youtube() {
 # while youtube downloads don't work, the website shows a banner about it.
 # it's published through notifycenter (NOTIFYCENTER_URL and
 # NOTIFYCENTER_SECRET_KEY in .env, nothing happens without them) when a
-# second check in a row fails, and archived when youtube works again. it
-# ends by itself after a day unless it's extended, so it doesn't stay up when
-# the monitor stops. the secret key is sent in a header that curl reads from
+# second check in a row fails, and archived when a second check in a row
+# works: while youtube comes and goes it stays the same banner. it ends by
+# itself after a day unless it's extended, so it doesn't stay up when the
+# monitor stops. the secret key is sent in a header that curl reads from
 # a pipe: it's never on a command line or in the log
 NOTICE="$STATE_DIR/notice-youtube"
 
@@ -602,15 +652,21 @@ fi
 
 # youtube can only work when the api and warp do
 if (( api_ok && warp_ok )); then
-    YOUTUBE_ERROR=""
     YOUTUBE_FIX_TRIED=0
     TUNNEL_RESULTS=""
+    TUNNEL_LOG=""
     REPLACED=""
     youtube_before="$(previous youtube)"
-    if check_youtube; then
+    check_youtube
+    youtube_good="$YOUTUBE_WORKS"
+    # only the second video working isn't an outage, but one tunnel may be
+    # blocked: the two videos usually go through different ones
+    if [[ -z "$YOUTUBE_ERROR" ]]; then
         report youtube ok
     elif can_fix && fix_youtube; then
         report youtube ok "" fixed
+    elif (( YOUTUBE_WORKS )); then
+        report youtube ok
     else
         details="${YOUTUBE_ERROR:+($YOUTUBE_ERROR)}"
         if (( YOUTUBE_FIX_TRIED )) && [[ "$(previous youtube)" == "ok" ]]; then
@@ -623,14 +679,19 @@ if (( api_ok && warp_ok )); then
             while IFS= read -r line; do
                 printf '%-11s %s\n' tunnel "$line"
             done <<< "$TUNNEL_RESULTS"
+            [[ -n "$BLOCKED" ]] || tunnel_errors
         fi
     fi
 
-    # the banner on the website (a single failed check could be a hiccup)
+    # the banner on the website is published by the second failed check in a
+    # row, and taken down by the second good one: a single one could be a
+    # hiccup, either way. a banner that's up is extended by any failed check
     if can_fix; then
         if [[ "$(previous youtube)" == "ok" ]]; then
-            notice_archive
-        elif [[ "$youtube_before" == "fail" ]]; then
+            if (( youtube_good )) && [[ "$youtube_before" == "ok" ]]; then
+                notice_archive
+            fi
+        elif [[ "$youtube_before" == "fail" || -s "$NOTICE" ]]; then
             notice_publish
         fi
     fi
